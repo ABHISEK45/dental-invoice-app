@@ -22,3 +22,16 @@ Edit `app/models.py`, then:
 alembic revision --autogenerate -m "what changed"
 alembic upgrade head
 ```
+
+## API so far
+
+Open http://localhost:8000/docs for the full list. Until auth is added, the clinic is part of the URL.
+
+- `POST /clinics`, `GET/PATCH /clinics/{id}`: clinic setup (name, address, TRN, logo, invoice prefixes)
+- `GET/POST /clinics/{id}/users`: doctors and staff (owner, doctor, receptionist)
+- `GET/POST /clinics/{id}/procedures`, `GET/PATCH .../{procedure_id}`: price list, each marked `zero_rated` or `standard`
+- `GET/POST /clinics/{id}/patients` (search with `?q=`), `GET/PATCH .../{patient_id}`
+- `POST /clinics/{id}/patients/import`: CSV upload with a `name` column and optional `phone` and `email`.
+  Rows whose phone or email is already on file are skipped; bad rows are listed and the rest are imported.
+
+Prices are whole fils: AED 5,000.00 is `500000`.
