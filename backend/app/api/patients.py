@@ -1,0 +1,150 @@
+import csv
+import io
+import re
+
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from pydantic import EmailStr, TypeAdapter, ValidationError
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from app.api.deps import apply_update, get_clinic, get_in_clinic
+from app.db import get_db
+from app.models import Clinic, Patient
+from app.schemas import (
+    ImportError_,
+    PatientCreate,
+    PatientImportResult,
+    PatientOut,
+    PatientUpdate,
+)
+
+router = APIRouter(prefix="/clinics/{clinic_id}/patients", tags=["patients"])
+
+MAX_CSV_BYTES = 5 * 1024 * 1024
+email_adapter = TypeAdapter(EmailStr)
+
+
+def phone_key(phone: str | None) -> str | None:
+    """Digits only, in international form, so '050 123 4567' matches '+971501234567'."""
+    digits = re.sub(r"\D", "", phone or "")
+    if digits.startswith("00"):
+        digits = digits[2:]
+    elif digits.startswith("0"):
+        digits = "971" + digits[1:]
+    return digits or None
+
+
+@router.get("", response_model=list[PatientOut])
+def list_patients(
+    q: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+    clinic: Clinic = Depends(get_clinic),
+    db: Session = Depends(get_db),
+):
+    query = select(Patient).where(Patient.clinic_id == clinic.id)
+    if q:
+        like = f"%{q}%"
+        query = query.where(
+            or_(Patient.name.ilike(like), Patient.phone.ilike(like), Patient.email.ilike(like))
+        )
+    query = query.order_by(Patient.name, Patient.id).limit(min(limit, 200)).offset(offset)
+    return db.scalars(query).all()
+
+
+@router.post("", response_model=PatientOut, status_code=201)
+def create_patient(
+    data: PatientCreate, clinic: Clinic = Depends(get_clinic), db: Session = Depends(get_db)
+):
+    patient = Patient(clinic_id=clinic.id, **data.model_dump())
+    db.add(patient)
+    db.commit()
+    db.refresh(patient)
+    return patient
+
+
+@router.get("/{patient_id}", response_model=PatientOut)
+def read_patient(
+    patient_id: int, clinic: Clinic = Depends(get_clinic), db: Session = Depends(get_db)
+):
+    return get_in_clinic(db, Patient, clinic, patient_id)
+
+
+@router.patch("/{patient_id}", response_model=PatientOut)
+def update_patient(
+    patient_id: int,
+    data: PatientUpdate,
+    clinic: Clinic = Depends(get_clinic),
+    db: Session = Depends(get_db),
+):
+    patient = get_in_clinic(db, Patient, clinic, patient_id)
+    apply_update(patient, data, required=("name",))
+    db.commit()
+    db.refresh(patient)
+    return patient
+
+
+@router.post("/import", response_model=PatientImportResult)
+async def import_patients(
+    file: UploadFile, clinic: Clinic = Depends(get_clinic), db: Session = Depends(get_db)
+):
+    """Import patients from a CSV with a header row: name, phone, email.
+
+    Header names are case-insensitive and only `name` is required. A row whose
+    phone or email matches an existing patient (or an earlier row) is skipped.
+    Bad rows are reported and the good rows are still imported.
+    """
+    raw = await file.read(MAX_CSV_BYTES + 1)
+    if len(raw) > MAX_CSV_BYTES:
+        raise HTTPException(413, "CSV file is larger than 5 MB")
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise HTTPException(400, "CSV file must be UTF-8 (in Excel: Save As > CSV UTF-8)")
+
+    reader = csv.DictReader(io.StringIO(text))
+    headers = {(h or "").strip().lower(): h for h in reader.fieldnames or []}
+    if "name" not in headers:
+        raise HTTPException(400, "CSV needs a header row with a 'name' column")
+
+    existing = db.execute(
+        select(Patient.phone, Patient.email).where(Patient.clinic_id == clinic.id)
+    ).all()
+    seen_phones = {phone_key(p) for p, _ in existing} - {None}
+    seen_emails = {e.lower() for _, e in existing if e}
+
+    created, skipped, errors = 0, 0, []
+    for row_number, row in enumerate(reader, start=2):  # row 1 is the header
+        def cell(column: str) -> str | None:
+            value = (row.get(headers.get(column, ""), "") or "").strip()
+            return value or None
+
+        name, phone, email = cell("name"), cell("phone"), cell("email")
+        if not (name or phone or email):
+            continue  # blank line
+        if not name:
+            errors.append(ImportError_(row=row_number, error="Name is missing"))
+            continue
+        if len(name) > 200 or (phone and len(phone) > 30):
+            errors.append(ImportError_(row=row_number, error="Name or phone is too long"))
+            continue
+        if email:
+            try:
+                email = email_adapter.validate_python(email)
+            except ValidationError:
+                errors.append(ImportError_(row=row_number, error=f"Invalid email: {email}"))
+                continue
+
+        key = phone_key(phone)
+        if (key and key in seen_phones) or (email and email.lower() in seen_emails):
+            skipped += 1
+            continue
+        if key:
+            seen_phones.add(key)
+        if email:
+            seen_emails.add(email.lower())
+        db.add(Patient(clinic_id=clinic.id, name=name, phone=phone, email=email))
+        created += 1
+
+    db.commit()
+    return PatientImportResult(created=created, skipped_duplicates=skipped, errors=errors)
