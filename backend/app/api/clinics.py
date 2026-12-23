@@ -1,4 +1,7 @@
+import io
+
 from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile
+from PIL import Image
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -150,7 +153,17 @@ def update_user(
 MAX_LOGO_BYTES = 500 * 1024
 # Only PNG and JPEG, recognised by their first bytes. (SVG is refused: it can
 # pull in other files when the PDF is made.)
-LOGO_SIGNATURES = {b"\x89PNG\r\n\x1a\n": "image/png", b"\xff\xd8\xff": "image/jpeg"}
+LOGO_TYPES = {"PNG": "image/png", "JPEG": "image/jpeg"}
+
+
+def logo_type(content: bytes) -> str | None:
+    """The image's media type if it is a whole, readable PNG or JPEG."""
+    try:
+        with Image.open(io.BytesIO(content)) as image:
+            image.load()  # reads every pixel, so a cut-off file fails here
+            return LOGO_TYPES.get(image.format)
+    except Exception:
+        return None
 
 
 @router.put("/clinics/{clinic_id}/logo", response_model=ClinicOut, dependencies=[Depends(owner_only)])
@@ -161,7 +174,7 @@ async def upload_logo(
     content = await file.read(MAX_LOGO_BYTES + 1)
     if len(content) > MAX_LOGO_BYTES:
         raise HTTPException(413, "The logo must be 500 KB or smaller")
-    kind = next((t for sig, t in LOGO_SIGNATURES.items() if content.startswith(sig)), None)
+    kind = logo_type(content)
     if kind is None:
         raise HTTPException(422, "The logo must be a PNG or JPEG image")
     clinic.logo, clinic.logo_type = content, kind

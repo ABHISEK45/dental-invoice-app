@@ -2,9 +2,9 @@ import csv
 import io
 import re
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 from pydantic import EmailStr, TypeAdapter, ValidationError
-from sqlalchemy import or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import apply_update, get_clinic, get_in_clinic
@@ -22,6 +22,7 @@ router = APIRouter(prefix="/clinics/{clinic_id}/patients", tags=["patients"])
 
 MAX_CSV_BYTES = 5 * 1024 * 1024
 email_adapter = TypeAdapter(EmailStr)
+PHONE_QUERY = re.compile(r"^[\d\s+()-]{3,}$")
 
 
 def phone_key(phone: str | None) -> str | None:
@@ -37,18 +38,28 @@ def phone_key(phone: str | None) -> str | None:
 @router.get("", response_model=list[PatientOut])
 def list_patients(
     q: str | None = None,
-    limit: int = 50,
-    offset: int = 0,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     clinic: Clinic = Depends(get_clinic),
     db: Session = Depends(get_db),
 ):
     query = select(Patient).where(Patient.clinic_id == clinic.id)
+    q = (q or "").strip()
     if q:
-        like = f"%{q}%"
-        query = query.where(
-            or_(Patient.name.ilike(like), Patient.phone.ilike(like), Patient.email.ilike(like))
-        )
-    query = query.order_by(Patient.name, Patient.id).limit(min(limit, 200)).offset(offset)
+        # Escape LIKE wildcards so "%" or "_" are searched for as typed.
+        like = "%" + re.sub(r"([\\%_])", r"\\\1", q) + "%"
+        matches = [Patient.name.ilike(like), Patient.phone.ilike(like), Patient.email.ilike(like)]
+        if PHONE_QUERY.match(q) and (key := phone_key(q)):
+            # "050 123 4567" finds "+971501234567": compare digits in international form.
+            digits = func.regexp_replace(Patient.phone, r"\D", "", "g")
+            international = case(
+                (digits.startswith("00"), func.substr(digits, 3)),
+                (digits.startswith("0"), func.concat("971", func.substr(digits, 2))),
+                else_=digits,
+            )
+            matches.append(international.contains(key, autoescape=True))
+        query = query.where(or_(*matches))
+    query = query.order_by(Patient.name, Patient.id).limit(limit).offset(offset)
     return db.scalars(query).all()
 
 
@@ -102,7 +113,10 @@ async def import_patients(
     except UnicodeDecodeError:
         raise HTTPException(400, "CSV file must be UTF-8 (in Excel: Save As > CSV UTF-8)")
 
-    reader = csv.DictReader(io.StringIO(text))
+    # Excel in some languages saves CSV with ";" between columns.
+    first_line = text.split("\n", 1)[0]
+    delimiter = ";" if first_line.count(";") > first_line.count(",") else ","
+    reader = csv.DictReader(io.StringIO(text), delimiter=delimiter)
     headers = {(h or "").strip().lower(): h for h in reader.fieldnames or []}
     if "name" not in headers:
         raise HTTPException(400, "CSV needs a header row with a 'name' column")

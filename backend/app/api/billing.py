@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -20,7 +20,7 @@ from app import sharing
 from app.api.patients import phone_key
 from app.config import settings
 from app.db import get_db
-from app.pdf import credit_note_pdf, invoice_pdf
+from app.pdf import aed, credit_note_pdf, invoice_pdf
 from app.models import (
     Clinic,
     CreditNote,
@@ -84,10 +84,12 @@ def record_payment(
     plan = get_in_clinic(db, TreatmentPlan, clinic, data.treatment_plan_id)
     if plan.status not in ("accepted", "in_progress"):
         raise HTTPException(409, f"Payments can't be taken on a {plan.status} plan; accept it first")
+    if data.received_at and data.received_at > now() + timedelta(days=1):
+        raise HTTPException(422, "The payment date can't be in the future")
     money = plan_money(db, plan)
     if data.amount > money.balance:
         raise HTTPException(
-            422, f"Payment is more than the plan's balance of {money.balance} fils"
+            422, f"Payment is more than the plan's balance of AED {aed(money.balance)}"
         )
 
     split = split_payment(
@@ -233,13 +235,13 @@ def issue_credit_note(
             func.coalesce(func.sum(CreditNote.vat_amount), 0),
         ).where(CreditNote.invoice_id == invoice.id)
     ).one()
-    credited = Split(*so_far)
+    credited = Split(*(int(v) for v in so_far))
     left = invoice.total - credited.total
     if left <= 0:
         raise HTTPException(409, "This invoice has already been fully credited")
     amount = left if data.amount is None else data.amount
     if amount > left:
-        raise HTTPException(422, f"Only {left} fils of this invoice is left to credit")
+        raise HTTPException(422, f"Only AED {aed(left)} of this invoice is left to refund")
 
     split = split_credit(
         amount,
@@ -308,7 +310,11 @@ def read_credit_note_pdf(
 def patient_balance(
     patient_id: int, clinic: Clinic = Depends(get_clinic), db: Session = Depends(get_db)
 ):
-    """What the patient still owes across their plans (cancelled plans don't count)."""
+    """What the patient still owes across their plans.
+
+    Cancelled plans don't count. A completed plan owes nothing, even after a
+    goodwill refund on it.
+    """
     get_in_clinic(db, Patient, clinic, patient_id)
     plans = db.scalars(
         select(TreatmentPlan).where(
@@ -316,10 +322,13 @@ def patient_balance(
             TreatmentPlan.status.in_(("accepted", "in_progress", "completed")),
         )
     ).all()
-    money = [plan_money(db, plan) for plan in plans]
-    total = sum(m.total for m in money)
-    paid = sum(m.paid for m in money)
-    return PatientBalance(patient_id=patient_id, plans_total=total, paid=paid, balance=total - paid)
+    money = [(plan, plan_money(db, plan)) for plan in plans]
+    return PatientBalance(
+        patient_id=patient_id,
+        plans_total=sum(m.total for _, m in money),
+        paid=sum(m.paid for _, m in money),
+        balance=sum(m.balance for plan, m in money if plan.status != "completed"),
+    )
 
 
 # Sharing by WhatsApp

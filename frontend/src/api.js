@@ -18,12 +18,49 @@ export class ApiError extends Error {
   }
 }
 
+const FIELD_NAMES = {
+  name: "Name",
+  default_price: "Price",
+  price: "Price",
+  discount: "Discount",
+  deposit: "Deposit",
+  amount: "Amount",
+  email: "Email",
+  phone: "Phone",
+  trn: "TRN",
+  reason: "Reason",
+  address: "Address",
+};
+
+// Turns the server's checks on a form into a sentence a receptionist can act on.
+export function validationMessage(d) {
+  const key = (d.loc || []).filter((part) => typeof part === "string" && part !== "body").pop() || "";
+  const field = FIELD_NAMES[key] || key.replace(/_/g, " ");
+  const label = field ? field.charAt(0).toUpperCase() + field.slice(1) : "This field";
+  switch (d.type) {
+    case "missing":
+    case "string_too_short":
+      return `${label} can't be empty`;
+    case "string_too_long":
+      return `${label} is too long`;
+    case "less_than_equal":
+      return `${label} is too large`;
+    case "greater_than":
+    case "greater_than_equal":
+      return `${label} must be more than zero`;
+    case "string_pattern_mismatch":
+      return key === "trn" ? "TRN must be 15 digits" : `${label} isn't in the right format`;
+    case "value_error":
+      return key === "email" ? "Email isn't a valid address" : `${label}: ${d.msg}`;
+    default:
+      return `${label}: ${d.msg}`;
+  }
+}
+
 function errorMessage(body, status) {
   const detail = body && body.detail;
   if (typeof detail === "string") return detail;
-  if (Array.isArray(detail)) {
-    return detail.map((d) => `${(d.loc || []).slice(1).join(" ")}: ${d.msg}`).join("; ");
-  }
+  if (Array.isArray(detail)) return detail.map(validationMessage).join(". ");
   return `Request failed (${status})`;
 }
 

@@ -9,6 +9,7 @@ from app.billing import plan_money, refresh_instalments
 from app.db import get_db
 from app.models import Clinic, Instalment, Patient, PlanItem, Procedure, TreatmentPlan, User
 from app.plans import build_schedule, plan_totals
+from app.reports import uae_today
 from app.schemas import (
     InstalmentOut,
     PlanCreate,
@@ -33,7 +34,7 @@ NEXT_STATUSES = {
 
 
 def plan_out(db: Session, plan: TreatmentPlan, today: date | None = None) -> PlanOut:
-    today = today or date.today()
+    today = today or uae_today()
     rows = db.execute(
         select(PlanItem, Procedure.name)
         .join(Procedure, Procedure.id == PlanItem.procedure_id)
@@ -197,6 +198,10 @@ def change_status(
         raise HTTPException(409, f"A {plan.status} plan can't be moved to {data.status}")
     if data.status == "completed" and plan_money(db, plan).balance != 0:
         raise HTTPException(409, "A plan can only be completed once it is fully paid")
+    if data.status == "cancelled" and plan_money(db, plan).paid != 0:
+        raise HTTPException(
+            409, "This plan has payments. Refund them with credit notes before cancelling it"
+        )
     plan.status = data.status
     db.commit()
     return plan_out(db, plan)
