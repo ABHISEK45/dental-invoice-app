@@ -1,4 +1,6 @@
-from pydantic import field_validator
+from urllib.parse import quote
+
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -6,6 +8,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/dental"
+    # Optional: the database password on its own. When set, it goes into DATABASE_URL in place of
+    # any password there, so the address can stay fixed and the password needs no escaping.
+    db_password: str = ""
     # Comma-separated list of sites allowed to call the API from a browser.
     cors_origins: str = "http://localhost:5173"
     # Supabase project URL, e.g. https://abcd.supabase.co. Sign-in tokens are checked
@@ -21,8 +26,19 @@ class Settings(BaseSettings):
     @classmethod
     def use_psycopg3(cls, url: str) -> str:
         """Hosts give postgres:// or postgresql://; SQLAlchemy needs the driver's name too."""
-        scheme, separator, rest = url.partition("://")
+        scheme, separator, rest = url.strip().partition("://")
         return f"postgresql+psycopg://{rest}" if separator and scheme in ("postgres", "postgresql") else url
+
+    @model_validator(mode="after")
+    def fill_in_password(self) -> "Settings":
+        password = self.db_password.strip()
+        if password:
+            scheme, _, rest = self.database_url.partition("://")
+            credentials, at, address = rest.rpartition("@")
+            if at:
+                user = credentials.split(":", 1)[0]
+                self.database_url = f"{scheme}://{user}:{quote(password, safe='')}@{address}"
+        return self
 
     @field_validator("share_secret")
     @classmethod
