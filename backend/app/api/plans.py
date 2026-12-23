@@ -5,6 +5,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_clinic, get_in_clinic
+from app.billing import plan_money, refresh_instalments
 from app.db import get_db
 from app.models import Clinic, Instalment, Patient, PlanItem, Procedure, TreatmentPlan, User
 from app.plans import build_schedule, plan_totals
@@ -45,6 +46,7 @@ def plan_out(db: Session, plan: TreatmentPlan, today: date | None = None) -> Pla
         .where(Instalment.treatment_plan_id == plan.id)
         .order_by(Instalment.due_date, Instalment.id)
     ).all()
+    money = plan_money(db, plan)
     return PlanOut(
         id=plan.id,
         clinic_id=plan.clinic_id,
@@ -55,6 +57,8 @@ def plan_out(db: Session, plan: TreatmentPlan, today: date | None = None) -> Pla
         discount=plan.discount,
         vat=sum(line.vat for line in lines),
         total=plan.total,
+        paid=money.paid,
+        balance=money.balance,
         items=[
             PlanItemOut(
                 id=item.id,
@@ -191,6 +195,8 @@ def change_status(
     plan = get_in_clinic(db, TreatmentPlan, clinic, plan_id)
     if data.status not in NEXT_STATUSES[plan.status]:
         raise HTTPException(409, f"A {plan.status} plan can't be moved to {data.status}")
+    if data.status == "completed" and plan_money(db, plan).balance != 0:
+        raise HTTPException(409, "A plan can only be completed once it is fully paid")
     plan.status = data.status
     db.commit()
     return plan_out(db, plan)
@@ -200,17 +206,13 @@ def change_status(
 def set_schedule(
     plan_id: int, data: ScheduleIn, clinic: Clinic = Depends(get_clinic), db: Session = Depends(get_db)
 ):
-    """Create the payment schedule (deposit plus instalments), replacing any earlier one."""
+    """Create the payment schedule (deposit plus instalments), replacing any earlier one.
+
+    Money already paid is applied to the new schedule, earliest instalment first.
+    """
     plan = get_in_clinic(db, TreatmentPlan, clinic, plan_id)
     if plan.status in ("completed", "cancelled"):
         raise HTTPException(409, f"A {plan.status} plan can't get a new schedule")
-    paid = db.scalar(
-        select(Instalment.id).where(
-            Instalment.treatment_plan_id == plan.id, Instalment.status == "paid"
-        )
-    )
-    if paid is not None:
-        raise HTTPException(409, "This plan already has paid instalments")
     try:
         schedule = build_schedule(
             plan.total,
@@ -230,5 +232,7 @@ def set_schedule(
         )
         for due, amount in schedule
     )
+    db.flush()
+    refresh_instalments(db, plan, plan_money(db, plan).paid)
     db.commit()
     return plan_out(db, plan)
