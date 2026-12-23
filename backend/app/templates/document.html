@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  @page { size: A4; margin: 18mm 16mm; }
+  body { font-family: "Noto Sans", "Noto Sans Arabic", sans-serif; font-size: 10pt; color: #222; }
+  .ar { font-family: "Noto Sans Arabic", sans-serif; direction: rtl; unicode-bidi: embed; }
+  header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #222; padding-bottom: 8px; }
+  h1 { font-size: 18pt; margin: 0; }
+  h1 .ar { display: block; font-size: 16pt; }
+  .clinic { text-align: right; }
+  .clinic strong { font-size: 12pt; }
+  table.meta { margin: 14px 0; border-collapse: collapse; }
+  table.meta td { padding: 2px 12px 2px 0; vertical-align: top; }
+  .label { color: #555; }
+  .label .ar { margin-left: 6px; }
+  table.lines { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  table.lines th { text-align: left; border-bottom: 1px solid #222; padding: 6px 4px; font-size: 9pt; }
+  table.lines th .ar { display: block; font-weight: normal; }
+  table.lines td { border-bottom: 1px solid #ddd; padding: 6px 4px; vertical-align: top; }
+  .num { text-align: right; white-space: nowrap; }
+  table.totals { margin-left: auto; margin-top: 12px; border-collapse: collapse; min-width: 55%; }
+  table.totals td { padding: 4px; }
+  table.totals tr.grand td { border-top: 2px solid #222; font-weight: bold; font-size: 11pt; }
+  footer { margin-top: 24px; font-size: 8.5pt; color: #555; }
+</style>
+</head>
+<body>
+<header>
+  <h1>{{ title_en }} <span class="ar">{{ title_ar }}</span></h1>
+  <div class="clinic">
+    <strong>{{ clinic.name }}</strong><br>
+    {% if clinic.address %}{{ clinic.address }}<br>{% endif %}
+    {% if clinic.trn %}<span class="label">TRN <span class="ar">رقم التسجيل الضريبي</span></span> {{ clinic.trn }}{% endif %}
+  </div>
+</header>
+
+<table class="meta">
+  <tr><td class="label">{{ number_label_en }} <span class="ar">{{ number_label_ar }}</span></td><td><strong>{{ number }}</strong></td></tr>
+  <tr><td class="label">Date <span class="ar">التاريخ</span></td><td>{{ issued_at }}</td></tr>
+  {% if original %}
+  <tr><td class="label">Original invoice <span class="ar">الفاتورة الأصلية</span></td><td>{{ original.number }} ({{ original.date }})</td></tr>
+  <tr><td class="label">Reason <span class="ar">السبب</span></td><td>{{ reason }}</td></tr>
+  {% endif %}
+  <tr><td class="label">Patient <span class="ar">المريض</span></td><td>{{ patient.name }}</td></tr>
+  {% if payment_method %}
+  <tr><td class="label">Payment method <span class="ar">طريقة الدفع</span></td><td>{{ payment_method }}</td></tr>
+  {% endif %}
+</table>
+
+<table class="lines">
+  <thead>
+    <tr>
+      <th>Description <span class="ar">الوصف</span></th>
+      <th class="num">VAT rate <span class="ar">نسبة الضريبة</span></th>
+      <th class="num">Amount (AED) <span class="ar">المبلغ</span></th>
+      <th class="num">VAT (AED) <span class="ar">الضريبة</span></th>
+      <th class="num">Total (AED) <span class="ar">الإجمالي</span></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for line in lines %}
+    <tr>
+      <td>{{ line.description }}</td>
+      <td class="num">{{ line.vat_rate }}%</td>
+      <td class="num">{{ line.amount }}</td>
+      <td class="num">{{ line.vat }}</td>
+      <td class="num">{{ line.total }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<table class="totals">
+  <tr><td>Total at 0% <span class="ar">الإجمالي بنسبة 0%</span></td><td class="num">AED {{ totals.zero_rated }}</td></tr>
+  <tr><td>Total at 5% before VAT <span class="ar">الإجمالي بنسبة 5% قبل الضريبة</span></td><td class="num">AED {{ totals.standard }}</td></tr>
+  <tr><td>VAT <span class="ar">ضريبة القيمة المضافة</span></td><td class="num">AED {{ totals.vat }}</td></tr>
+  <tr class="grand"><td>{{ grand_label_en }} <span class="ar">{{ grand_label_ar }}</span></td><td class="num">AED {{ totals.total }}</td></tr>
+</table>
+
+<footer>All amounts are in UAE dirhams (AED). <span class="ar">جميع المبالغ بالدرهم الإماراتي</span></footer>
+</body>
+</html>

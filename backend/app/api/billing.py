@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -14,6 +14,7 @@ from app.billing import (
     take_number,
 )
 from app.db import get_db
+from app.pdf import credit_note_pdf, invoice_pdf
 from app.models import (
     Clinic,
     CreditNote,
@@ -180,6 +181,24 @@ def read_invoice(invoice_id: int, clinic: Clinic = Depends(get_clinic), db: Sess
     return invoice_out(db, get_in_clinic(db, Invoice, clinic, invoice_id))
 
 
+def pdf_response(content: bytes, number: str) -> Response:
+    return Response(
+        content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{number}.pdf"'},
+    )
+
+
+@router.get("/invoices/{invoice_id}/pdf")
+def read_invoice_pdf(
+    invoice_id: int, clinic: Clinic = Depends(get_clinic), db: Session = Depends(get_db)
+):
+    invoice = get_in_clinic(db, Invoice, clinic, invoice_id)
+    if invoice.status == "draft":
+        raise HTTPException(409, "A draft has no PDF")
+    return pdf_response(invoice_pdf(db, invoice), invoice.invoice_number)
+
+
 # Credit notes
 
 
@@ -260,6 +279,14 @@ def read_credit_note(
     credit_note_id: int, clinic: Clinic = Depends(get_clinic), db: Session = Depends(get_db)
 ):
     return credit_note_out(db, get_in_clinic(db, CreditNote, clinic, credit_note_id))
+
+
+@router.get("/credit-notes/{credit_note_id}/pdf")
+def read_credit_note_pdf(
+    credit_note_id: int, clinic: Clinic = Depends(get_clinic), db: Session = Depends(get_db)
+):
+    note = get_in_clinic(db, CreditNote, clinic, credit_note_id)
+    return pdf_response(credit_note_pdf(db, note), note.credit_note_number)
 
 
 # Balance
