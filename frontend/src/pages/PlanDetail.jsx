@@ -102,6 +102,8 @@ function RecordPayment({ plan, onPaid }) {
   const nextDue = plan.instalments.find((i) => i.status !== "paid");
   const [amount, setAmount] = useState(formatAED(nextDue ? Math.min(nextDue.amount, plan.balance) : plan.balance));
   const [method, setMethod] = useState("cash");
+  // The same key goes with every try from this form, so a retry can't record the payment twice.
+  const [requestKey] = useState(() => crypto.randomUUID());
   const { busy, error, run } = useAction();
 
   const pay = (e) => {
@@ -109,7 +111,7 @@ function RecordPayment({ plan, onPaid }) {
     run(async () => {
       const fils = parseAED(amount);
       if (!fils) throw new Error("Enter an amount like 1,350.00");
-      const result = await api.post("/payments", { treatment_plan_id: plan.id, amount: fils, method });
+      const result = await api.post("/payments", { treatment_plan_id: plan.id, amount: fils, method, request_key: requestKey });
       onPaid(result.invoice);
     });
   };
@@ -136,13 +138,14 @@ function RecordPayment({ plan, onPaid }) {
 function CreditNoteForm({ invoice, left, onDone }) {
   const [amount, setAmount] = useState(formatAED(left));
   const [reason, setReason] = useState("");
+  const [requestKey] = useState(() => crypto.randomUUID()); // a retry can't refund twice
   const { busy, error, run } = useAction();
   const save = (e) => {
     e.preventDefault();
     run(async () => {
       const fils = parseAED(amount);
       if (!fils) throw new Error("Enter the amount to refund");
-      await api.post(`/invoices/${invoice.id}/credit-notes`, { amount: fils, reason });
+      await api.post(`/invoices/${invoice.id}/credit-notes`, { amount: fils, reason, request_key: requestKey });
       onDone();
     });
   };

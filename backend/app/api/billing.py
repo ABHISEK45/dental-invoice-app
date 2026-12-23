@@ -1,7 +1,9 @@
+import re
+from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -11,6 +13,7 @@ from app.billing import (
     lock_clinic,
     now,
     plan_money,
+    plans_money,
     refresh_instalments,
     split_credit,
     split_payment,
@@ -48,18 +51,34 @@ from app.schemas import (
 router = APIRouter(prefix="/clinics/{clinic_id}", tags=["billing"])
 
 
+def invoices_out(db: Session, invoices: Sequence[Invoice]) -> list[InvoiceOut]:
+    lines: dict[int, list[InvoiceLineOut]] = {invoice.id: [] for invoice in invoices}
+    for line in db.scalars(
+        select(InvoiceLine).where(InvoiceLine.invoice_id.in_(lines)).order_by(InvoiceLine.id)
+    ):
+        lines[line.invoice_id].append(InvoiceLineOut.model_validate(line))
+    return [InvoiceOut.model_validate({**i.__dict__, "lines": lines[i.id]}) for i in invoices]
+
+
 def invoice_out(db: Session, invoice: Invoice) -> InvoiceOut:
-    out = InvoiceOut.model_validate(invoice)
-    lines = db.scalars(
-        select(InvoiceLine).where(InvoiceLine.invoice_id == invoice.id).order_by(InvoiceLine.id)
-    )
-    out.lines = [InvoiceLineOut.model_validate(line) for line in lines]
-    return out
+    db.refresh(invoice)
+    return invoices_out(db, [invoice])[0]
 
 
 def credit_note_out(db: Session, note: CreditNote) -> CreditNoteOut:
+    db.refresh(note)
     invoice_number = db.scalar(select(Invoice.invoice_number).where(Invoice.id == note.invoice_id))
     return CreditNoteOut.model_validate({**note.__dict__, "invoice_number": invoice_number})
+
+
+def issued_to(clinic: Clinic, patient: Patient) -> dict:
+    """The names and tax details to keep on the document, as they are today."""
+    return {
+        "clinic_name": clinic.name,
+        "clinic_address": clinic.address,
+        "clinic_trn": clinic.trn,
+        "patient_name": patient.name,
+    }
 
 
 def line_description(db: Session, plan: TreatmentPlan, vat_category: str) -> str:
@@ -91,6 +110,20 @@ def record_payment(
 ):
     """Record a payment and issue its tax invoice in one step."""
     clinic = lock_clinic(db, clinic.id)
+    if data.request_key:
+        earlier = db.scalar(
+            select(Payment).where(Payment.clinic_id == clinic.id, Payment.request_key == data.request_key)
+        )
+        if earlier:
+            if (earlier.treatment_plan_id, earlier.amount) != (data.treatment_plan_id, data.amount):
+                raise HTTPException(
+                    409,
+                    f"A payment of AED {aed(earlier.amount)} from this form is already recorded. "
+                    "Reload the page",
+                )
+            invoice = db.scalar(select(Invoice).where(Invoice.payment_id == earlier.id))
+            recorded_by = db.get(User, earlier.recorded_by_id) if earlier.recorded_by_id else None
+            return PaymentResult(payment=payment_out(earlier, recorded_by), invoice=invoice_out(db, invoice))
     if not (clinic.trn and (clinic.address or "").strip()):
         # A tax invoice must show the clinic's TRN and address (UAE VAT rules).
         raise HTTPException(
@@ -101,6 +134,8 @@ def record_payment(
         raise HTTPException(409, f"Payments can't be taken on a {plan.status} plan; accept it first")
     if data.received_at and data.received_at > now() + timedelta(days=1):
         raise HTTPException(422, "The payment date can't be in the future")
+    if data.received_at and data.received_at.year < 2000:
+        raise HTTPException(422, "Check the year of the payment date")
     money = plan_money(db, plan)
     if data.amount > money.balance:
         raise HTTPException(
@@ -125,6 +160,7 @@ def record_payment(
         method=data.method,
         received_at=data.received_at or now(),
         recorded_by_id=member.id,
+        request_key=data.request_key,
     )
     db.add(payment)
     db.flush()
@@ -141,6 +177,7 @@ def record_payment(
         total_standard=split.standard,
         vat_amount=split.vat,
         total=split.total,
+        **issued_to(clinic, db.get(Patient, plan.patient_id)),
     )
     db.add(invoice)
     db.flush()
@@ -177,6 +214,8 @@ def record_payment(
 @router.get("/payments", response_model=list[PaymentOut])
 def list_payments(
     patient_id: int | None = None,
+    limit: int = Query(500, ge=1, le=500),
+    offset: int = Query(0, ge=0, le=1_000_000),
     clinic: Clinic = Depends(get_clinic),
     db: Session = Depends(get_db),
 ):
@@ -187,7 +226,7 @@ def list_payments(
     )
     if patient_id is not None:
         query = query.where(Payment.patient_id == patient_id)
-    rows = db.execute(query.order_by(Payment.received_at, Payment.id)).all()
+    rows = db.execute(query.order_by(Payment.received_at, Payment.id).limit(limit).offset(offset)).all()
     return [payment_out(payment, user) for payment, user in rows]
 
 
@@ -197,13 +236,17 @@ def list_payments(
 @router.get("/invoices", response_model=list[InvoiceOut])
 def list_invoices(
     patient_id: int | None = None,
+    limit: int = Query(500, ge=1, le=500),
+    offset: int = Query(0, ge=0, le=1_000_000),
+    newest_first: bool = False,
     clinic: Clinic = Depends(get_clinic),
     db: Session = Depends(get_db),
 ):
     query = select(Invoice).where(Invoice.clinic_id == clinic.id)
     if patient_id is not None:
         query = query.where(Invoice.patient_id == patient_id)
-    return [invoice_out(db, i) for i in db.scalars(query.order_by(Invoice.id))]
+    query = query.order_by(Invoice.id.desc() if newest_first else Invoice.id)
+    return invoices_out(db, db.scalars(query.limit(limit).offset(offset)).all())
 
 
 @router.get("/invoices/{invoice_id}", response_model=InvoiceOut)
@@ -212,6 +255,7 @@ def read_invoice(invoice_id: int, clinic: Clinic = Depends(get_clinic), db: Sess
 
 
 def pdf_response(content: bytes, number: str) -> Response:
+    number = re.sub(r"[^A-Za-z0-9_.-]", "-", number)  # safe as a file name
     return Response(
         content,
         media_type="application/pdf",
@@ -249,6 +293,20 @@ def issue_credit_note(
     invoice = get_in_clinic(db, Invoice, clinic, invoice_id)
     if invoice.status == "draft":
         raise HTTPException(409, "Only an issued invoice can be credited")
+    if data.request_key:
+        earlier = db.scalar(
+            select(CreditNote).where(
+                CreditNote.clinic_id == clinic.id, CreditNote.request_key == data.request_key
+            )
+        )
+        if earlier:
+            if earlier.invoice_id != invoice.id or data.amount not in (None, earlier.total):
+                raise HTTPException(
+                    409,
+                    f"A refund of AED {aed(earlier.total)} from this form is already recorded. "
+                    "Reload the page",
+                )
+            return credit_note_out(db, earlier)
     so_far = db.execute(
         select(
             func.coalesce(func.sum(CreditNote.total_zero_rated), 0),
@@ -279,6 +337,8 @@ def issue_credit_note(
         total_standard=split.standard,
         vat_amount=split.vat,
         total=split.total,
+        request_key=data.request_key,
+        **issued_to(clinic, db.get(Patient, invoice.patient_id)),
     )
     db.add(note)
     if amount == left:
@@ -296,17 +356,24 @@ def issue_credit_note(
 @router.get("/credit-notes", response_model=list[CreditNoteOut])
 def list_credit_notes(
     patient_id: int | None = None,
+    limit: int = Query(500, ge=1, le=500),
+    offset: int = Query(0, ge=0, le=1_000_000),
+    newest_first: bool = False,
     clinic: Clinic = Depends(get_clinic),
     db: Session = Depends(get_db),
 ):
     query = (
-        select(CreditNote)
+        select(CreditNote, Invoice.invoice_number)
         .join(Invoice, Invoice.id == CreditNote.invoice_id)
         .where(CreditNote.clinic_id == clinic.id)
     )
     if patient_id is not None:
         query = query.where(Invoice.patient_id == patient_id)
-    return [credit_note_out(db, n) for n in db.scalars(query.order_by(CreditNote.id))]
+    query = query.order_by(CreditNote.id.desc() if newest_first else CreditNote.id)
+    return [
+        CreditNoteOut.model_validate({**note.__dict__, "invoice_number": number})
+        for note, number in db.execute(query.limit(limit).offset(offset))
+    ]
 
 
 @router.get("/credit-notes/{credit_note_id}", response_model=CreditNoteOut)
@@ -343,7 +410,8 @@ def patient_balance(
             TreatmentPlan.status.in_(("accepted", "in_progress", "completed")),
         )
     ).all()
-    money = [(plan, plan_money(db, plan)) for plan in plans]
+    by_plan = plans_money(db, plans)
+    money = [(plan, by_plan[plan.id]) for plan in plans]
     return PatientBalance(
         patient_id=patient_id,
         plans_total=sum(m.total for _, m in money),

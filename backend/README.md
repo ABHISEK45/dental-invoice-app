@@ -43,6 +43,16 @@ new Supabase projects), plus issuer, audience and expiry. Each `/clinics/{id}/..
 the signed-in person is active staff at that clinic, and owner-only actions check the role.
 In Supabase, keep "Confirm email" switched on, so nobody can sign up with someone else's email.
 
+## Going live
+
+- `DATABASE_URL`: use Supabase's **pooler** address (its direct address is IPv6 only, which Render can't reach).
+  `postgres://` and `postgresql://` addresses both work. Each server opens 10 connections at most.
+- `SHARE_SECRET`: at least 32 random characters, or the backend refuses to start.
+- `PUBLIC_API_URL` and `CORS_ORIGINS`: the real addresses of the backend and the app.
+- `frontend/vercel.json` only lets the app talk to `*.supabase.co` and `*.onrender.com`. If the backend gets its
+  own domain, add it to `connect-src` there.
+- Every new table needs `ENABLE ROW LEVEL SECURITY` in its migration, so Supabase's Data API can never serve it.
+
 ## API so far
 
 Open http://localhost:8000/docs for the full list.
@@ -55,7 +65,7 @@ Open http://localhost:8000/docs for the full list.
 - `GET/POST /clinics/{id}/procedures`, `GET/PATCH .../{procedure_id}`: price list, each marked `zero_rated` or `standard`
 - `GET/POST /clinics/{id}/patients` (search with `?q=`), `GET/PATCH .../{patient_id}`
 - `POST /clinics/{id}/patients/import`: CSV upload with a `name` column and optional `phone` and `email`.
-  Rows whose phone or email is already on file are skipped; bad rows are listed and the rest are imported.
+  20,000 rows at a time at most. Rows whose phone or email is already on file are skipped; bad rows are listed and the rest are imported.
 - `GET/POST /clinics/{id}/treatment-plans` (filter with `?patient_id=`), `GET/PATCH .../{plan_id}`:
   a plan's items are copied from the price list (price can be changed per item). A discount is taken off
   before VAT and shared between items by price. Only a draft can be edited, and editing clears its schedule.
@@ -67,7 +77,10 @@ Open http://localhost:8000/docs for the full list.
   accepted plan. It issues a simplified tax invoice straight away, split into 0% and 5% parts by the README's
   pro-rata rule, and marks instalments paid, earliest first.
 - `GET /clinics/{id}/payments`, `GET /clinics/{id}/invoices`, `GET .../invoices/{invoice_id}` (filter with `?patient_id=`).
-  Invoices can't be edited or deleted.
+  Invoices can't be edited or deleted, and keep the clinic's and patient's details as they were when issued.
+  Lists return up to 500 records; use `?limit=`, `?offset=` and (invoices, credit notes) `?newest_first=true` for pages.
+- Payments and refunds take an optional `request_key`: sending the same key again returns the first result
+  instead of recording it twice.
 - `POST .../invoices/{invoice_id}/credit-notes`: refund all or part of an invoice with a tax credit note that
   references it. `GET /clinics/{id}/credit-notes`.
 - `GET /clinics/{id}/patients/{patient_id}/balance`: what the patient still owes on their plans.

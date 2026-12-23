@@ -1,13 +1,15 @@
 import csv
 import io
+import itertools
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 from pydantic import EmailStr, TypeAdapter, ValidationError
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import case, func, insert, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import apply_update, get_clinic, get_in_clinic
+from app.billing import lock_clinic
 from app.db import get_db
 from app.models import Clinic, Patient
 from app.schemas import (
@@ -16,11 +18,13 @@ from app.schemas import (
     PatientImportResult,
     PatientOut,
     PatientUpdate,
+    clean_text,
 )
 
 router = APIRouter(prefix="/clinics/{clinic_id}/patients", tags=["patients"])
 
 MAX_CSV_BYTES = 5 * 1024 * 1024
+MAX_CSV_ROWS = 20_000
 email_adapter = TypeAdapter(EmailStr)
 PHONE_QUERY = re.compile(r"^[\d\s+()-]{3,}$")
 
@@ -37,14 +41,14 @@ def phone_key(phone: str | None) -> str | None:
 
 @router.get("", response_model=list[PatientOut])
 def list_patients(
-    q: str | None = None,
+    q: str | None = Query(None, max_length=200),
     limit: int = Query(50, ge=1, le=200),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=1_000_000),
     clinic: Clinic = Depends(get_clinic),
     db: Session = Depends(get_db),
 ):
     query = select(Patient).where(Patient.clinic_id == clinic.id)
-    q = (q or "").strip()
+    q = clean_text(q or "").strip()
     if q:
         # Escape LIKE wildcards so "%" or "_" are searched for as typed.
         like = "%" + re.sub(r"([\\%_])", r"\\\1", q) + "%"
@@ -96,7 +100,7 @@ def update_patient(
 
 
 @router.post("/import", response_model=PatientImportResult)
-async def import_patients(
+def import_patients(
     file: UploadFile, clinic: Clinic = Depends(get_clinic), db: Session = Depends(get_db)
 ):
     """Import patients from a CSV with a header row: name, phone, email.
@@ -105,30 +109,37 @@ async def import_patients(
     phone or email matches an existing patient (or an earlier row) is skipped.
     Bad rows are reported and the good rows are still imported.
     """
-    raw = await file.read(MAX_CSV_BYTES + 1)
+    raw = file.file.read(MAX_CSV_BYTES + 1)
     if len(raw) > MAX_CSV_BYTES:
         raise HTTPException(413, "CSV file is larger than 5 MB")
     try:
-        text = raw.decode("utf-8-sig")
+        text = clean_text(raw.decode("utf-8-sig"))
     except UnicodeDecodeError:
         raise HTTPException(400, "CSV file must be UTF-8 (in Excel: Save As > CSV UTF-8)")
 
     # Excel in some languages saves CSV with ";" between columns.
     first_line = text.split("\n", 1)[0]
     delimiter = ";" if first_line.count(";") > first_line.count(",") else ","
-    reader = csv.DictReader(io.StringIO(text), delimiter=delimiter)
+    reader = csv.DictReader(io.StringIO(text, newline=None), delimiter=delimiter)
+    try:
+        rows = list(itertools.islice(reader, MAX_CSV_ROWS + 1))
+    except csv.Error:
+        raise HTTPException(400, "This CSV file can't be read. Save it again from Excel as CSV UTF-8")
+    if len(rows) > MAX_CSV_ROWS:
+        raise HTTPException(413, f"Import {MAX_CSV_ROWS:,} patients at a time at most")
     headers = {(h or "").strip().lower(): h for h in reader.fieldnames or []}
     if "name" not in headers:
         raise HTTPException(400, "CSV needs a header row with a 'name' column")
 
+    lock_clinic(db, clinic.id)  # so a double click doesn't add everyone twice
     existing = db.execute(
         select(Patient.phone, Patient.email).where(Patient.clinic_id == clinic.id)
     ).all()
     seen_phones = {phone_key(p) for p, _ in existing} - {None}
     seen_emails = {e.lower() for _, e in existing if e}
 
-    created, skipped, errors = 0, 0, []
-    for row_number, row in enumerate(reader, start=2):  # row 1 is the header
+    new, skipped, errors = [], 0, []
+    for row_number, row in enumerate(rows, start=2):  # row 1 is the header
         def cell(column: str) -> str | None:
             value = (row.get(headers.get(column, ""), "") or "").strip()
             return value or None
@@ -157,8 +168,9 @@ async def import_patients(
             seen_phones.add(key)
         if email:
             seen_emails.add(email.lower())
-        db.add(Patient(clinic_id=clinic.id, name=name, phone=phone, email=email))
-        created += 1
+        new.append({"clinic_id": clinic.id, "name": name, "phone": phone, "email": email})
 
+    if new:
+        db.execute(insert(Patient), new)
     db.commit()
-    return PatientImportResult(created=created, skipped_duplicates=skipped, errors=errors)
+    return PatientImportResult(created=len(new), skipped_duplicates=skipped, errors=errors)

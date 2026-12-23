@@ -1,5 +1,5 @@
 from fastapi import Depends, HTTPException
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.auth import Account, current_account
@@ -14,7 +14,8 @@ def find_member(db: Session, clinic_id: int, account: Account) -> User | None:
     linked to their Supabase account, and from then on it's matched by account.
     """
     user = db.scalar(
-        select(User).where(
+        select(User)
+        .where(
             User.clinic_id == clinic_id,
             User.active.is_(True),
             or_(
@@ -22,11 +23,24 @@ def find_member(db: Session, clinic_id: int, account: Account) -> User | None:
                 (User.auth_user_id.is_(None)) & (func.lower(User.email) == account.email),
             ),
         )
+        # Someone who changed their email can match twice; the linked record wins.
+        .order_by(User.auth_user_id.nulls_last())
+        .limit(1)
     )
     if user is not None and user.auth_user_id is None:
-        user.auth_user_id = account.id
+        link_account(db, user, account)
         db.commit()
     return user
+
+
+def link_account(db: Session, user: User, account: Account) -> None:
+    """Link a staff record to a Supabase account, in place of an old switched-off record."""
+    db.execute(
+        update(User)
+        .where(User.clinic_id == user.clinic_id, User.auth_user_id == account.id, User.active.is_(False))
+        .values(auth_user_id=None)
+    )
+    user.auth_user_id = account.id
 
 
 def get_member(

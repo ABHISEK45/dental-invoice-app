@@ -19,4 +19,5 @@ RUN useradd --create-home app
 USER app
 
 # Render sets PORT; 8000 locally.
-CMD alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}
+# exec lets uvicorn get the stop signal, so requests in progress finish before a redeploy.
+CMD alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}

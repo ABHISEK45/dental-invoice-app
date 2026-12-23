@@ -166,6 +166,7 @@ class Instalment(TimestampMixin, Base):
 class Payment(TimestampMixin, Base):
     __tablename__ = "payments"
     __table_args__ = (
+        UniqueConstraint("clinic_id", "request_key"),
         one_of("method", PAYMENT_METHODS),
         CheckConstraint("amount > 0", name="amount_positive"),
     )
@@ -181,9 +182,23 @@ class Payment(TimestampMixin, Base):
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     # Who recorded it, so the clinic can tell who took the cash.
     recorded_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    # Sent by the form, so sending the same payment twice records it once.
+    request_key: Mapped[str | None] = mapped_column(String(64))
 
 
-class Invoice(TimestampMixin, Base):
+class IssuedTo:
+    """The clinic and patient as they were when the document was issued.
+
+    Copied, so later changes to the clinic or patient never change an issued document.
+    """
+
+    clinic_name: Mapped[str | None] = mapped_column(String(200))
+    clinic_address: Mapped[str | None] = mapped_column(Text)
+    clinic_trn: Mapped[str | None] = mapped_column(String(15))
+    patient_name: Mapped[str | None] = mapped_column(String(200))
+
+
+class Invoice(IssuedTo, TimestampMixin, Base):
     """An issued invoice is never edited or deleted; changes go through a credit note.
 
     The number is given out only when the invoice is issued, so drafts have none.
@@ -230,15 +245,19 @@ class InvoiceLine(TimestampMixin, Base):
     vat_amount: Mapped[int] = mapped_column(BigInteger)  # fils
 
 
-class CreditNote(TimestampMixin, Base):
+class CreditNote(IssuedTo, TimestampMixin, Base):
     __tablename__ = "credit_notes"
-    __table_args__ = (UniqueConstraint("clinic_id", "credit_note_number"),)
+    __table_args__ = (
+        UniqueConstraint("clinic_id", "credit_note_number"),
+        UniqueConstraint("clinic_id", "request_key"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     clinic_id: Mapped[int] = mapped_column(ForeignKey("clinics.id"), index=True)
     invoice_id: Mapped[int] = mapped_column(ForeignKey("invoices.id"), index=True)
     credit_note_number: Mapped[str] = mapped_column(String(40))
     reason: Mapped[str] = mapped_column(Text)
+    request_key: Mapped[str | None] = mapped_column(String(64))
     issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     total_zero_rated: Mapped[int] = mapped_column(BigInteger, server_default="0")
     total_standard: Mapped[int] = mapped_column(BigInteger, server_default="0")

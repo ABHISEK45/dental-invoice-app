@@ -53,7 +53,13 @@ OWNER = "owner@example.com"
 def db():
     connection = engine.connect()
     transaction = connection.begin()
-    session = Session(bind=connection, join_transaction_mode="create_savepoint")
+    # Same settings as SessionLocal in app/db.py, so tests behave like the real app.
+    session = Session(
+        bind=connection,
+        join_transaction_mode="create_savepoint",
+        autoflush=False,
+        expire_on_commit=False,
+    )
     try:
         yield session
     finally:

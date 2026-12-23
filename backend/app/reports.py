@@ -14,7 +14,7 @@ from openpyxl.styles import Font
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.billing import plan_money
+from app.billing import plans_money
 from app.models import CreditNote, Instalment, Invoice, Patient, Payment, TreatmentPlan
 
 UAE = ZoneInfo("Asia/Dubai")
@@ -73,22 +73,36 @@ def dashboard(db: Session, clinic_id: int, today: date | None = None) -> dict:
     ).all()
     pending = 0
     overdue: list[OverduePlan] = []
+    money_by_plan = plans_money(db, plans)
+    past_due_by_plan: dict[int, list[Instalment]] = {}
+    for instalment in db.scalars(
+        select(Instalment)
+        .join(TreatmentPlan, TreatmentPlan.id == Instalment.treatment_plan_id)
+        .where(
+            Instalment.clinic_id == clinic_id,
+            Instalment.due_date < today,
+            TreatmentPlan.status.in_(("accepted", "in_progress")),
+        )
+        .order_by(Instalment.due_date, Instalment.id)
+    ):
+        past_due_by_plan.setdefault(instalment.treatment_plan_id, []).append(instalment)
+    late = []
     for plan in plans:
-        money = plan_money(db, plan)
+        money = money_by_plan[plan.id]
         pending += money.balance
-        past_due = db.scalars(
-            select(Instalment)
-            .where(Instalment.treatment_plan_id == plan.id, Instalment.due_date < today)
-            .order_by(Instalment.due_date, Instalment.id)
-        ).all()
+        past_due = past_due_by_plan.get(plan.id, [])
         # Money paid covers the earliest instalments first.
         owed = sum(i.amount for i in past_due) - money.paid
         if owed > 0:
             oldest = next((i.due_date for i in past_due if i.status != "paid"), past_due[-1].due_date)
-            patient = db.get(Patient, plan.patient_id)
-            overdue.append(
-                OverduePlan(patient.id, patient.name, patient.phone, plan.id, owed, oldest)
-            )
+            late.append((plan, owed, oldest))
+    patients = {
+        p.id: p
+        for p in db.scalars(select(Patient).where(Patient.id.in_({plan.patient_id for plan, _, _ in late})))
+    }
+    for plan, owed, oldest in late:
+        patient = patients[plan.patient_id]
+        overdue.append(OverduePlan(patient.id, patient.name, patient.phone, plan.id, owed, oldest))
     overdue.sort(key=lambda o: o.oldest_due_date)
 
     return {
@@ -114,8 +128,7 @@ def accountant_export(db: Session, clinic_id: int, month: date) -> bytes:
     """Excel workbook for one month: VAT summary, invoices and credit notes."""
     start, end = month_range(month)
     invoices = db.execute(
-        select(Invoice, Patient.name)
-        .join(Patient, Patient.id == Invoice.patient_id)
+        select(Invoice, Invoice.patient_name)
         .where(
             Invoice.clinic_id == clinic_id,
             Invoice.status != "draft",
@@ -125,9 +138,8 @@ def accountant_export(db: Session, clinic_id: int, month: date) -> bytes:
         .order_by(Invoice.issued_at, Invoice.id)
     ).all()
     notes = db.execute(
-        select(CreditNote, Invoice.invoice_number, Patient.name)
+        select(CreditNote, Invoice.invoice_number, CreditNote.patient_name)
         .join(Invoice, Invoice.id == CreditNote.invoice_id)
-        .join(Patient, Patient.id == Invoice.patient_id)
         .where(CreditNote.clinic_id == clinic_id, CreditNote.issued_at >= start, CreditNote.issued_at < end)
         .order_by(CreditNote.issued_at, CreditNote.id)
     ).all()
@@ -177,6 +189,9 @@ def accountant_export(db: Session, clinic_id: int, month: date) -> bytes:
     for ws in book.worksheets:
         for row in ws.iter_rows():
             for cell in row:
+                if cell.data_type == "f":
+                    # A patient named "=HYPERLINK(...)" must stay text, not run as a formula.
+                    cell.data_type = "s"
                 if isinstance(cell.value, Decimal):
                     cell.number_format = AED_FORMAT
                 elif isinstance(cell.value, date):

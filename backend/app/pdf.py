@@ -6,6 +6,7 @@ package `fonts-noto-core`), which the Dockerfile installs.
 """
 
 import base64
+import threading
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -14,7 +15,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Clinic, CreditNote, Invoice, InvoiceLine, Patient, Payment
+from app.models import Clinic, CreditNote, Invoice, InvoiceLine, Payment
 
 UAE = ZoneInfo("Asia/Dubai")
 METHODS = {"cash": "Cash", "card": "Card", "bank_transfer": "Bank transfer"}
@@ -43,12 +44,17 @@ def logo_data_uri(clinic) -> str | None:
     return f"data:{clinic.logo_type};base64,{base64.b64encode(clinic.logo).decode()}"
 
 
+# Making a PDF is heavy on processor and memory. One at a time keeps a burst of them from
+# slowing everyone else down; each takes about a tenth of a second.
+one_at_a_time = threading.Semaphore(1)
+
+
 def render(context: dict) -> bytes:
     from weasyprint import HTML  # imported here so the API starts even without Pango
 
-    context.setdefault("logo", logo_data_uri(context.get("clinic")))
     html = templates.get_template("document.html").render(**context)
-    return HTML(string=html).write_pdf()
+    with one_at_a_time:
+        return HTML(string=html).write_pdf()
 
 
 def totals(doc) -> dict:
@@ -65,6 +71,8 @@ def invoice_pdf(db: Session, invoice: Invoice) -> bytes:
         select(InvoiceLine).where(InvoiceLine.invoice_id == invoice.id).order_by(InvoiceLine.id)
     ).all()
     payment = db.get(Payment, invoice.payment_id) if invoice.payment_id else None
+    logo = logo_data_uri(db.get(Clinic, invoice.clinic_id))
+    db.commit()  # give the database connection back before the slow part
     return render(
         {
             "title_en": "Tax Invoice",
@@ -73,8 +81,8 @@ def invoice_pdf(db: Session, invoice: Invoice) -> bytes:
             "number_label_ar": "رقم الفاتورة",
             "number": invoice.invoice_number,
             "issued_at": uae_date(invoice.issued_at),
-            "clinic": db.get(Clinic, invoice.clinic_id),
-            "patient": db.get(Patient, invoice.patient_id),
+            "logo": logo,
+            "issued": invoice,
             "payment_method": METHODS.get(payment.method) if payment else None,
             "original": None,
             "lines": [
@@ -117,6 +125,8 @@ def credit_note_pdf(db: Session, note: CreditNote) -> bytes:
                 "total": aed(note.total_standard + note.vat_amount),
             }
         )
+    logo = logo_data_uri(db.get(Clinic, note.clinic_id))
+    db.commit()  # give the database connection back before the slow part
     return render(
         {
             "title_en": "Tax Credit Note",
@@ -125,8 +135,8 @@ def credit_note_pdf(db: Session, note: CreditNote) -> bytes:
             "number_label_ar": "رقم الإشعار الدائن",
             "number": note.credit_note_number,
             "issued_at": uae_date(note.issued_at),
-            "clinic": db.get(Clinic, note.clinic_id),
-            "patient": db.get(Patient, invoice.patient_id),
+            "logo": logo,
+            "issued": note,
             "payment_method": None,
             "original": {"number": invoice.invoice_number, "date": uae_date(invoice.issued_at)},
             "reason": note.reason,

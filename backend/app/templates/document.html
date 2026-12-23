@@ -32,9 +32,9 @@
   <h1>{{ title_en }} <span class="ar">{{ title_ar }}</span></h1>
   <div class="clinic">
     {% if logo %}<img class="logo" src="{{ logo }}" alt=""><br>{% endif %}
-    <strong>{{ clinic.name }}</strong><br>
-    {% if clinic.address %}{{ clinic.address }}<br>{% endif %}
-    {% if clinic.trn %}<span class="label">TRN <span class="ar">رقم التسجيل الضريبي</span></span> {{ clinic.trn }}{% endif %}
+    <strong>{{ issued.clinic_name }}</strong><br>
+    {% if issued.clinic_address %}{{ issued.clinic_address }}<br>{% endif %}
+    {% if issued.clinic_trn %}<span class="label">TRN <span class="ar">رقم التسجيل الضريبي</span></span> {{ issued.clinic_trn }}{% endif %}
   </div>
 </header>
 
@@ -45,7 +45,7 @@
   <tr><td class="label">Original invoice <span class="ar">الفاتورة الأصلية</span></td><td>{{ original.number }} ({{ original.date }})</td></tr>
   <tr><td class="label">Reason <span class="ar">السبب</span></td><td>{{ reason }}</td></tr>
   {% endif %}
-  <tr><td class="label">Patient <span class="ar">المريض</span></td><td>{{ patient.name }}</td></tr>
+  <tr><td class="label">Patient <span class="ar">المريض</span></td><td>{{ issued.patient_name }}</td></tr>
   {% if payment_method %}
   <tr><td class="label">Payment method <span class="ar">طريقة الدفع</span></td><td>{{ payment_method }}</td></tr>
   {% endif %}

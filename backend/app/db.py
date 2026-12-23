@@ -3,7 +3,13 @@ from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from app.config import settings
 
-engine = create_engine(settings.database_url)
+engine = create_engine(
+    settings.database_url,
+    pool_pre_ping=True,  # replace connections the database has closed, instead of failing a request
+    pool_size=5,
+    max_overflow=5,  # at most 10 per server: Supabase's session pooler allows 15 on small plans
+    connect_args={"prepare_threshold": None},  # prepared statements break on transaction poolers
+)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 

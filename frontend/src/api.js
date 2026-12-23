@@ -7,9 +7,18 @@ import { supabase } from "./supabase";
 export const API_URL = import.meta.env.VITE_API_URL || "/api";
 
 const CLINIC_KEY = "clinicId";
-export const getClinicId = () => localStorage.getItem(CLINIC_KEY);
-export const setClinicId = (id) => localStorage.setItem(CLINIC_KEY, String(id));
-export const clearClinicId = () => localStorage.removeItem(CLINIC_KEY);
+// Read once per tab: choosing another clinic in a second tab must not redirect this tab's
+// saves to that clinic.
+let clinicId = globalThis.localStorage?.getItem(CLINIC_KEY) ?? null;
+export const getClinicId = () => clinicId;
+export const setClinicId = (id) => {
+  clinicId = String(id);
+  localStorage.setItem(CLINIC_KEY, clinicId);
+};
+export const clearClinicId = () => {
+  clinicId = null;
+  localStorage.removeItem(CLINIC_KEY);
+};
 
 export class ApiError extends Error {
   constructor(message, status) {
@@ -49,7 +58,9 @@ export function validationMessage(d) {
     case "greater_than_equal":
       return `${label} must be more than zero`;
     case "string_pattern_mismatch":
-      return key === "trn" ? "TRN must be 15 digits" : `${label} isn't in the right format`;
+      if (key === "trn") return "TRN must be 15 digits";
+      if (key.endsWith("_prefix")) return `${label} can only have English letters, numbers and - / _ .`;
+      return `${label} isn't in the right format`;
     case "value_error":
       return key === "email" ? "Email isn't a valid address" : `${label}: ${d.msg}`;
     default:
@@ -78,7 +89,11 @@ async function send(method, path, body) {
     options.headers["Content-Type"] = "application/json";
     options.body = JSON.stringify(body);
   }
-  return fetch(`${API_URL}${path}`, options);
+  try {
+    return await fetch(`${API_URL}${path}`, options);
+  } catch {
+    throw new ApiError("Can't reach the server. Check your internet connection and try again", 0);
+  }
 }
 
 export async function request(method, path, body) {
