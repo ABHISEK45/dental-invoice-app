@@ -1,9 +1,11 @@
 """Request and response shapes. Money is always whole fils (1 AED = 100 fils)."""
 
+import re
 from datetime import date, datetime
 from typing import Annotated, Literal
+from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 VatCategory = Literal["zero_rated", "standard"]
 Role = Literal["owner", "doctor", "receptionist"]
@@ -16,14 +18,36 @@ Fils = Annotated[int, Field(ge=0, le=MAX_FILS)]
 PositiveFils = Annotated[int, Field(gt=0, le=MAX_FILS)]
 
 
+CONTROL_CHARACTERS = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff\ufffe\uffff]")
+
+
+def clean_text(text: str) -> str:
+    return CONTROL_CHARACTERS.sub("", text)
+
+
+# Prefixes go into file names, so only plain letters, numbers and - / _ . are allowed.
+Prefix = Annotated[str, Field(max_length=20, pattern=r"^[A-Za-z0-9/_.-]*$")]
+# One form can be sent twice (a double click, or a retry after the connection dropped).
+# The second one with the same key returns the first result.
+RequestKey = Annotated[str, Field(min_length=8, max_length=64)]
+
+
 class ORM(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
 class In(BaseModel):
-    """Request bodies: spaces around text are trimmed, so "   " counts as empty."""
+    """Request bodies: spaces around text are trimmed, so "   " counts as empty.
+
+    Invisible control characters are removed: the database and Excel refuse them.
+    """
 
     model_config = ConfigDict(str_strip_whitespace=True)
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def remove_control_characters(cls, value):
+        return clean_text(value) if isinstance(value, str) else value
 
 
 # Clinics
@@ -31,18 +55,18 @@ class In(BaseModel):
 
 class ClinicCreate(In):
     name: str = Field(min_length=1, max_length=200)
-    address: str | None = None
+    address: str | None = Field(None, max_length=500)
     trn: str | None = Field(None, pattern=TRN_PATTERN)
-    invoice_prefix: str = Field("INV-", max_length=20)
-    credit_note_prefix: str = Field("CN-", max_length=20)
+    invoice_prefix: Prefix = "INV-"
+    credit_note_prefix: Prefix = "CN-"
 
 
 class ClinicUpdate(In):
     name: str | None = Field(None, min_length=1, max_length=200)
-    address: str | None = None
+    address: str | None = Field(None, max_length=500)
     trn: str | None = Field(None, pattern=TRN_PATTERN)
-    invoice_prefix: str | None = Field(None, max_length=20)
-    credit_note_prefix: str | None = Field(None, max_length=20)
+    invoice_prefix: Prefix | None = None
+    credit_note_prefix: Prefix | None = None
 
 
 class ClinicOut(ORM):
@@ -235,7 +259,15 @@ class PaymentCreate(In):
     treatment_plan_id: int
     amount: PositiveFils = Field(description="Fils")
     method: PaymentMethod
-    received_at: datetime | None = Field(None, description="Defaults to now")
+    received_at: datetime | None = Field(None, description="Defaults to now; UAE time if no time zone is given")
+    request_key: RequestKey | None = None
+
+    @field_validator("received_at")
+    @classmethod
+    def assume_uae_time(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value.tzinfo is None:
+            return value.replace(tzinfo=ZoneInfo("Asia/Dubai"))
+        return value
 
 
 class PaymentOut(ORM):
@@ -262,6 +294,7 @@ class InvoiceOut(ORM):
     patient_id: int
     payment_id: int | None
     invoice_number: str | None
+    patient_name: str | None
     type: str
     status: str
     issued_at: datetime | None
@@ -280,6 +313,7 @@ class PaymentResult(BaseModel):
 class CreditNoteCreate(In):
     reason: str = Field(min_length=1, max_length=500)
     amount: PositiveFils | None = Field(None, description="Fils to refund; defaults to all that is left")
+    request_key: RequestKey | None = None
 
 
 class CreditNoteOut(ORM):

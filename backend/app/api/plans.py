@@ -1,11 +1,12 @@
+from collections.abc import Sequence
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_clinic, get_in_clinic
-from app.billing import plan_money, refresh_instalments
+from app.billing import PlanMoney, lock_clinic, plan_money, plans_money, refresh_instalments
 from app.db import get_db
 from app.models import Clinic, Instalment, Patient, PlanItem, Procedure, TreatmentPlan, User
 from app.plans import build_schedule, plan_totals
@@ -33,21 +34,40 @@ NEXT_STATUSES = {
 }
 
 
-def plan_out(db: Session, plan: TreatmentPlan, today: date | None = None) -> PlanOut:
+def plans_out(db: Session, plans: Sequence[TreatmentPlan], today: date | None = None) -> list[PlanOut]:
+    """Plans with their items, schedule and balance. The number of queries doesn't grow with the plans."""
     today = today or uae_today()
-    rows = db.execute(
+    ids = [plan.id for plan in plans]
+    rows_by_plan: dict[int, list] = {plan_id: [] for plan_id in ids}
+    for item, name in db.execute(
         select(PlanItem, Procedure.name)
         .join(Procedure, Procedure.id == PlanItem.procedure_id)
-        .where(PlanItem.treatment_plan_id == plan.id)
+        .where(PlanItem.treatment_plan_id.in_(ids))
         .order_by(PlanItem.id)
-    ).all()
-    lines = plan_totals([(item.price, item.vat_category) for item, _ in rows], plan.discount)
-    instalments = db.scalars(
+    ):
+        rows_by_plan[item.treatment_plan_id].append((item, name))
+    instalments_by_plan: dict[int, list[Instalment]] = {plan_id: [] for plan_id in ids}
+    for instalment in db.scalars(
         select(Instalment)
-        .where(Instalment.treatment_plan_id == plan.id)
+        .where(Instalment.treatment_plan_id.in_(ids))
         .order_by(Instalment.due_date, Instalment.id)
-    ).all()
-    money = plan_money(db, plan)
+    ):
+        instalments_by_plan[instalment.treatment_plan_id].append(instalment)
+    money = plans_money(db, plans)
+    return [
+        one_plan_out(plan, rows_by_plan[plan.id], instalments_by_plan[plan.id], money[plan.id], today)
+        for plan in plans
+    ]
+
+
+def plan_out(db: Session, plan: TreatmentPlan, today: date | None = None) -> PlanOut:
+    return plans_out(db, [plan], today)[0]
+
+
+def one_plan_out(
+    plan: TreatmentPlan, rows: list, instalments: list[Instalment], money: PlanMoney, today: date
+) -> PlanOut:
+    lines = plan_totals([(item.price, item.vat_category) for item, _ in rows], plan.discount)
     return PlanOut(
         id=plan.id,
         clinic_id=plan.clinic_id,
@@ -130,13 +150,15 @@ def set_items(
 @router.get("", response_model=list[PlanOut])
 def list_plans(
     patient_id: int | None = None,
+    limit: int = Query(500, ge=1, le=500),
+    offset: int = Query(0, ge=0, le=1_000_000),
     clinic: Clinic = Depends(get_clinic),
     db: Session = Depends(get_db),
 ):
     query = select(TreatmentPlan).where(TreatmentPlan.clinic_id == clinic.id)
     if patient_id is not None:
         query = query.where(TreatmentPlan.patient_id == patient_id)
-    return [plan_out(db, plan) for plan in db.scalars(query.order_by(TreatmentPlan.id))]
+    return plans_out(db, db.scalars(query.order_by(TreatmentPlan.id).limit(limit).offset(offset)).all())
 
 
 @router.post("", response_model=PlanOut, status_code=201)
@@ -162,6 +184,7 @@ def read_plan(plan_id: int, clinic: Clinic = Depends(get_clinic), db: Session = 
 def update_plan(
     plan_id: int, data: PlanUpdate, clinic: Clinic = Depends(get_clinic), db: Session = Depends(get_db)
 ):
+    lock_clinic(db, clinic.id)  # one change at a time, and never during a payment
     plan = get_in_clinic(db, TreatmentPlan, clinic, plan_id)
     if plan.status != "draft":
         raise HTTPException(409, "Only a draft plan can be changed")
@@ -193,6 +216,7 @@ def update_plan(
 def change_status(
     plan_id: int, data: PlanStatusIn, clinic: Clinic = Depends(get_clinic), db: Session = Depends(get_db)
 ):
+    lock_clinic(db, clinic.id)  # one change at a time, and never during a payment
     plan = get_in_clinic(db, TreatmentPlan, clinic, plan_id)
     if data.status not in NEXT_STATUSES[plan.status]:
         raise HTTPException(409, f"A {plan.status} plan can't be moved to {data.status}")
@@ -215,6 +239,7 @@ def set_schedule(
 
     Money already paid is applied to the new schedule, earliest instalment first.
     """
+    lock_clinic(db, clinic.id)  # one change at a time, and never during a payment
     plan = get_in_clinic(db, TreatmentPlan, clinic, plan_id)
     if plan.status in ("completed", "cancelled"):
         raise HTTPException(409, f"A {plan.status} plan can't get a new schedule")

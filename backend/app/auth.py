@@ -33,7 +33,7 @@ def issuer() -> str:
 
 @lru_cache
 def jwks_client() -> jwt.PyJWKClient:
-    return jwt.PyJWKClient(f"{issuer()}/.well-known/jwks.json", cache_keys=True)
+    return jwt.PyJWKClient(f"{issuer()}/.well-known/jwks.json", lifespan=3600, timeout=5)
 
 
 def signing_key(token: str):
@@ -53,6 +53,9 @@ def verify_token(token: str) -> Account:
             issuer=issuer(),
             options={"require": ["exp", "sub", "iss", "aud"]},
         )
+    except jwt.PyJWKClientConnectionError as error:
+        # Supabase can't be reached. That isn't the person's fault, so don't sign them out.
+        raise HTTPException(503, "Sign-in can't be checked right now. Try again in a minute") from error
     except (jwt.PyJWTError, ValueError) as error:
         raise HTTPException(401, "Please sign in again", headers={"WWW-Authenticate": "Bearer"}) from error
     email = (claims.get("email") or "").lower()

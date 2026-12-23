@@ -5,6 +5,7 @@ between the plan's 0% and 5% parts in proportion to their VAT-inclusive value.
 All amounts are whole fils.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
@@ -96,41 +97,65 @@ class PlanMoney:
         return self.total - self.paid
 
 
-def plan_money(db: Session, plan: TreatmentPlan) -> PlanMoney:
-    items = db.scalars(
-        select(PlanItem).where(PlanItem.treatment_plan_id == plan.id).order_by(PlanItem.id)
-    ).all()
-    lines = plan_totals([(i.price, i.vat_category) for i in items], plan.discount)
-    zero_total = sum(line.total for line, i in zip(lines, items) if i.vat_category == "zero_rated")
+def plans_money(db: Session, plans: Sequence[TreatmentPlan]) -> dict[int, PlanMoney]:
+    """The money on many plans at once, by plan id, in three queries however many plans there are."""
+    if not plans:
+        return {}
+    ids = [plan.id for plan in plans]
+    items: dict[int, list[PlanItem]] = {plan_id: [] for plan_id in ids}
+    for item in db.scalars(
+        select(PlanItem).where(PlanItem.treatment_plan_id.in_(ids)).order_by(PlanItem.id)
+    ):
+        items[item.treatment_plan_id].append(item)
 
     invoiced = db.execute(
         select(
-            func.coalesce(func.sum(Invoice.total), 0),
-            func.coalesce(func.sum(Invoice.total_zero_rated), 0),
-            func.coalesce(func.sum(Invoice.vat_amount), 0),
+            Payment.treatment_plan_id,
+            func.sum(Invoice.total),
+            func.sum(Invoice.total_zero_rated),
+            func.sum(Invoice.vat_amount),
         )
         .join(Payment, Payment.id == Invoice.payment_id)
-        .where(Payment.treatment_plan_id == plan.id, Invoice.status != "draft")
-    ).one()
+        .where(Payment.treatment_plan_id.in_(ids), Invoice.status != "draft")
+        .group_by(Payment.treatment_plan_id)
+    )
     credited = db.execute(
         select(
-            func.coalesce(func.sum(CreditNote.total), 0),
-            func.coalesce(func.sum(CreditNote.total_zero_rated), 0),
-            func.coalesce(func.sum(CreditNote.vat_amount), 0),
+            Payment.treatment_plan_id,
+            func.sum(CreditNote.total),
+            func.sum(CreditNote.total_zero_rated),
+            func.sum(CreditNote.vat_amount),
         )
         .join(Invoice, Invoice.id == CreditNote.invoice_id)
         .join(Payment, Payment.id == Invoice.payment_id)
-        .where(Payment.treatment_plan_id == plan.id)
-    ).one()
-    # Postgres sums bigints as numeric, which arrives as Decimal: turn it back into whole fils.
-    return PlanMoney(
-        total=plan.total,
-        zero_rated_total=zero_total,
-        vat=sum(line.vat for line in lines),
-        paid=int(invoiced[0] - credited[0]),
-        zero_rated_invoiced=int(invoiced[1] - credited[1]),
-        vat_invoiced=int(invoiced[2] - credited[2]),
+        .where(Payment.treatment_plan_id.in_(ids))
+        .group_by(Payment.treatment_plan_id)
     )
+    # Postgres sums bigints as numeric, which arrives as Decimal: turn it back into whole fils.
+    plus = {plan_id: [int(s) for s in sums] for plan_id, *sums in invoiced}
+    minus = {plan_id: [int(s) for s in sums] for plan_id, *sums in credited}
+
+    result = {}
+    for plan in plans:
+        lines = plan_totals([(i.price, i.vat_category) for i in items[plan.id]], plan.discount)
+        paid, zero_rated, vat = (
+            a - b for a, b in zip(plus.get(plan.id, (0, 0, 0)), minus.get(plan.id, (0, 0, 0)))
+        )
+        result[plan.id] = PlanMoney(
+            total=plan.total,
+            zero_rated_total=sum(
+                line.total for line, i in zip(lines, items[plan.id]) if i.vat_category == "zero_rated"
+            ),
+            vat=sum(line.vat for line in lines),
+            paid=paid,
+            zero_rated_invoiced=zero_rated,
+            vat_invoiced=vat,
+        )
+    return result
+
+
+def plan_money(db: Session, plan: TreatmentPlan) -> PlanMoney:
+    return plans_money(db, [plan])[plan.id]
 
 
 def refresh_instalments(db: Session, plan: TreatmentPlan, paid: int) -> None:

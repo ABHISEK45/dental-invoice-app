@@ -1,4 +1,4 @@
-import { StrictMode, useCallback, useEffect, useState } from "react";
+import { Component, StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { clearClinicId, getClinicId, request } from "./api";
@@ -141,10 +141,29 @@ function App() {
   );
 }
 
+// A bug on one screen shows a message instead of a blank page.
+class CrashMessage extends Component {
+  state = { crashed: false };
+  static getDerivedStateFromError() {
+    return { crashed: true };
+  }
+  render() {
+    if (!this.state.crashed) return this.props.children;
+    return (
+      <Centered>
+        <ErrorBox error="Something went wrong on this screen. Your saved data is safe." />
+        <button className="btn mt-3" onClick={() => window.location.assign("/")}>Start again</button>
+      </Centered>
+    );
+  }
+}
+
 createRoot(document.getElementById("root")).render(
   <StrictMode>
-    <BrowserRouter>
-      <App />
-    </BrowserRouter>
+    <CrashMessage>
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </CrashMessage>
   </StrictMode>,
 );

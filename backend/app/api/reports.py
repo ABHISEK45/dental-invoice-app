@@ -45,6 +45,8 @@ def download_accountant_export(
     """Excel file for one month (`?month=2027-01`, default this month)."""
     try:
         first = date.fromisoformat(f"{month}-01") if month else uae_today().replace(day=1)
+        if not 2000 <= first.year <= 2100:
+            raise ValueError
     except ValueError:
         raise HTTPException(422, "month must look like 2027-01")
     content = accountant_export(db, clinic.id, first)

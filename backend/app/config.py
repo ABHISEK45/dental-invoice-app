@@ -1,3 +1,4 @@
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -15,6 +16,21 @@ class Settings(BaseSettings):
     share_secret: str = ""
     # The backend's public address, used in shared links. Defaults to the address the request came to.
     public_api_url: str = ""
+
+    @field_validator("database_url")
+    @classmethod
+    def use_psycopg3(cls, url: str) -> str:
+        """Hosts give postgres:// or postgresql://; SQLAlchemy needs the driver's name too."""
+        scheme, separator, rest = url.partition("://")
+        return f"postgresql+psycopg://{rest}" if separator and scheme in ("postgres", "postgresql") else url
+
+    @field_validator("share_secret")
+    @classmethod
+    def long_enough(cls, secret: str) -> str:
+        """A guessable secret would let anyone open any clinic's invoices."""
+        if secret and (len(secret) < 32 or secret.startswith("change-me")):
+            raise ValueError("SHARE_SECRET must be a random value of at least 32 characters")
+        return secret
 
 
 settings = Settings()

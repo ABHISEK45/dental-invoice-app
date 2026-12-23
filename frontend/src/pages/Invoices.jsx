@@ -1,33 +1,48 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, openPdf } from "../api";
 import { Badge, Loading, Money, Page } from "../components/ui";
 import { useLoad } from "../useLoad";
 
+const PAGE = 50;
+
+// Newest first, 50 at a time. Asks for one extra row to know if there are more.
+function usePages(path) {
+  const [page, setPage] = useState(0);
+  const load = useLoad(() => api.get(`${path}?newest_first=true&limit=${PAGE + 1}&offset=${page * PAGE}`), [path, page]);
+  return { ...load, page, setPage, rows: (load.data || []).slice(0, PAGE), more: (load.data || []).length > PAGE };
+}
+
+function Pager({ page, setPage, more, loading }) {
+  if (!page && !more) return null;
+  return (
+    <div className="mt-3 flex items-center gap-3 text-sm">
+      <button className="btn-secondary" disabled={!page || loading} onClick={() => setPage(page - 1)}>Newer</button>
+      <span className="text-slate-500">Page {page + 1}</span>
+      <button className="btn-secondary" disabled={!more || loading} onClick={() => setPage(page + 1)}>Older</button>
+    </div>
+  );
+}
+
 export default function Invoices() {
-  const data = useLoad(async () => {
-    const [invoices, creditNotes, patients] = await Promise.all([
-      api.get("/invoices"),
-      api.get("/credit-notes"),
-      api.get("/patients?limit=200"),
-    ]);
-    return { invoices: [...invoices].reverse(), creditNotes: [...creditNotes].reverse(), names: Object.fromEntries(patients.map((p) => [p.id, p.name])) };
-  });
+  const invoices = usePages("/invoices");
+  const creditNotes = usePages("/credit-notes");
 
   return (
     <Page title="Invoices">
-      <Loading {...data}>
-        {data.data && (
+      <Loading error={invoices.error || creditNotes.error} loading={!invoices.data || !creditNotes.data}>
+        {invoices.data && creditNotes.data && (
           <>
             <div className="card overflow-x-auto">
-              {data.data.invoices.length ? (
+              {invoices.rows.length ? (
                 <table className="table">
                   <thead><tr><th>Number</th><th>Date</th><th>Patient</th><th>Status</th><th className="text-right">0%</th><th className="text-right">5%</th><th className="text-right">VAT</th><th className="text-right">Total</th><th></th></tr></thead>
                   <tbody>
-                    {data.data.invoices.map((inv) => (
+                    {invoices.rows.map((inv) => (
                       <tr key={inv.id}>
                         <td>{inv.invoice_number}</td>
                         <td>{new Date(inv.issued_at).toLocaleDateString("en-GB")}</td>
-                        <td><Link className="link" to={`/patients/${inv.patient_id}`}>{data.data.names[inv.patient_id] || `Patient ${inv.patient_id}`}</Link></td>
+                        <td><Link className="link" to={`/patients/${inv.patient_id}`}>{inv.patient_name || `Patient ${inv.patient_id}`}</Link></td>
                         <td><Badge status={inv.status} /></td>
                         <td className="text-right"><Money fils={inv.total_zero_rated} prefix={false} /></td>
                         <td className="text-right"><Money fils={inv.total_standard} prefix={false} /></td>
@@ -41,14 +56,15 @@ export default function Invoices() {
               ) : (
                 <p className="text-sm text-slate-500">No invoices yet.</p>
               )}
+              <Pager {...invoices} />
             </div>
-            {data.data.creditNotes.length > 0 && (
+            {creditNotes.rows.length > 0 && (
               <div className="card overflow-x-auto">
                 <h2 className="mb-2 font-medium">Credit notes</h2>
                 <table className="table">
                   <thead><tr><th>Number</th><th>Date</th><th>For invoice</th><th>Reason</th><th className="text-right">VAT</th><th className="text-right">Total</th><th></th></tr></thead>
                   <tbody>
-                    {data.data.creditNotes.map((cn) => (
+                    {creditNotes.rows.map((cn) => (
                       <tr key={cn.id}>
                         <td>{cn.credit_note_number}</td>
                         <td>{new Date(cn.issued_at).toLocaleDateString("en-GB")}</td>
@@ -61,6 +77,7 @@ export default function Invoices() {
                     ))}
                   </tbody>
                 </table>
+                <Pager {...creditNotes} />
               </div>
             )}
           </>
