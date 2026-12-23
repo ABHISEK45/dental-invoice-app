@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { getClinicId } from "./api";
 import "./index.css";
+import Dashboard from "./pages/Dashboard";
 import Invoices from "./pages/Invoices";
 import NewPlan from "./pages/NewPlan";
 import PatientDetail from "./pages/PatientDetail";
@@ -13,6 +14,7 @@ import Settings from "./pages/Settings";
 import Welcome from "./pages/Welcome";
 
 const NAV = [
+  ["/dashboard", "Dashboard"],
   ["/patients", "Patients"],
   ["/invoices", "Invoices"],
   ["/procedures", "Price list"],
@@ -48,7 +50,8 @@ function App() {
   return (
     <Layout>
       <Routes>
-        <Route path="/" element={<Navigate to="/patients" replace />} />
+        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/patients" element={<Patients />} />
         <Route path="/patients/:patientId" element={<PatientDetail />} />
         <Route path="/patients/:patientId/plans/new" element={<NewPlan />} />
@@ -56,7 +59,7 @@ function App() {
         <Route path="/invoices" element={<Invoices />} />
         <Route path="/procedures" element={<Procedures />} />
         <Route path="/settings" element={<Settings />} />
-        <Route path="*" element={<Navigate to="/patients" replace />} />
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
     </Layout>
   );

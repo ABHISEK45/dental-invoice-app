@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.api import billing, clinics, patients, plans, procedures
+from app.api import billing, clinics, patients, plans, procedures, reports
 from app.config import settings
 from app.db import get_db
 
@@ -19,6 +19,7 @@ app.include_router(procedures.router)
 app.include_router(patients.router)
 app.include_router(plans.router)
 app.include_router(billing.router)
+app.include_router(reports.router)
 
 
 @app.get("/health")

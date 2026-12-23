@@ -62,6 +62,10 @@ Open http://localhost:8000/docs for the full list. Until auth is added, the clin
 - `GET /clinics/{id}/patients/{patient_id}/balance`: what the patient still owes on their plans.
 - `GET .../invoices/{invoice_id}/pdf` and `GET .../credit-notes/{credit_note_id}/pdf`: the PDF, with English and
   Arabic headings.
+- `GET /clinics/{id}/dashboard`: collected today and this month (after refunds), what is still owed on open plans,
+  and overdue patients (money due before today that isn't paid yet), oldest first.
+- `GET /clinics/{id}/exports/accountant?month=2027-01`: Excel file with the month's VAT summary (0% and 5% supplies,
+  VAT, invoices minus credit notes), every invoice and every credit note.
 
 Invoice and credit note numbers (`INV-00001`, `CN-00001`) are taken inside a transaction that locks the clinic row,
 so they are sequential with no gaps or duplicates.
