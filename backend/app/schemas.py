@@ -1,5 +1,6 @@
 """Request and response shapes. Money is always whole fils (1 AED = 100 fils)."""
 
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
@@ -119,3 +120,75 @@ class PatientImportResult(BaseModel):
     created: int
     skipped_duplicates: int
     errors: list[ImportError_]
+
+
+# Treatment plans
+
+PlanStatus = Literal["draft", "accepted", "in_progress", "completed", "cancelled"]
+
+
+class PlanItemIn(BaseModel):
+    procedure_id: int
+    price: int | None = Field(None, ge=0, description="Fils before VAT; defaults to the price list")
+    tooth_number: str | None = Field(None, max_length=10)
+    stage: str | None = Field(None, max_length=100)
+
+
+class PlanCreate(BaseModel):
+    patient_id: int
+    doctor_id: int | None = None
+    discount: int = Field(0, ge=0, description="Fils, taken off before VAT")
+    items: list[PlanItemIn] = Field(min_length=1)
+
+
+class PlanUpdate(BaseModel):
+    doctor_id: int | None = None
+    discount: int | None = Field(None, ge=0)
+    items: list[PlanItemIn] | None = Field(None, min_length=1)
+
+
+class PlanStatusIn(BaseModel):
+    status: PlanStatus
+
+
+class PlanItemOut(BaseModel):
+    id: int
+    procedure_id: int
+    procedure_name: str
+    tooth_number: str | None
+    stage: str | None
+    vat_category: VatCategory
+    price: int
+    discount: int
+    net: int
+    vat: int
+    total: int
+
+
+class InstalmentOut(BaseModel):
+    id: int
+    due_date: date
+    amount: int
+    status: Literal["due", "paid", "overdue"]
+
+
+class PlanOut(BaseModel):
+    id: int
+    clinic_id: int
+    patient_id: int
+    doctor_id: int | None
+    status: PlanStatus
+    subtotal: int
+    discount: int
+    vat: int
+    total: int
+    items: list[PlanItemOut]
+    instalments: list[InstalmentOut]
+
+
+class ScheduleIn(BaseModel):
+    deposit: int = Field(ge=0, description="Fils")
+    deposit_date: date
+    instalments: int = Field(ge=0, le=120, description="Number of instalments after the deposit")
+    first_due_date: date | None = None
+    interval_months: int = Field(1, ge=1, le=12)

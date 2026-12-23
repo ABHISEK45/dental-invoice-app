@@ -33,5 +33,12 @@ Open http://localhost:8000/docs for the full list. Until auth is added, the clin
 - `GET/POST /clinics/{id}/patients` (search with `?q=`), `GET/PATCH .../{patient_id}`
 - `POST /clinics/{id}/patients/import`: CSV upload with a `name` column and optional `phone` and `email`.
   Rows whose phone or email is already on file are skipped; bad rows are listed and the rest are imported.
+- `GET/POST /clinics/{id}/treatment-plans` (filter with `?patient_id=`), `GET/PATCH .../{plan_id}`:
+  a plan's items are copied from the price list (price can be changed per item). A discount is taken off
+  before VAT and shared between items by price. Only a draft can be edited, and editing clears its schedule.
+- `POST .../{plan_id}/status`: draft → accepted → in_progress → completed, or cancelled at any step before completed.
+- `PUT .../{plan_id}/schedule`: deposit plus N equal instalments every `interval_months`. The last
+  instalment is the remaining balance, so the schedule always adds up to the plan total. An instalment
+  past its due date shows as `overdue`.
 
 Prices are whole fils: AED 5,000.00 is `500000`.
