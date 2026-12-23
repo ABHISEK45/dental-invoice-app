@@ -128,12 +128,18 @@ export async function openPdf(kind, id, title) {
   const tab = window.open("", "_blank");
   try {
     const url = await fetchFile(`/${kind}/${id}/pdf`);
-    if (tab && title) showInTab(tab, url, title);
+    if (tab && title && showsPdfInPage()) showInTab(tab, url, title);
     else if (tab) tab.location.href = url;
     else window.location.href = url;
   } catch (error) {
     if (tab) tab.document.body.textContent = `Couldn't open the PDF: ${error.message}`;
   }
+}
+
+// Phones and tablets show a PDF inside a page as blank or only its first page; they get the file itself.
+function showsPdfInPage() {
+  const touch = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  return navigator.pdfViewerEnabled !== false && !touch;
 }
 
 function showInTab(tab, url, title) {

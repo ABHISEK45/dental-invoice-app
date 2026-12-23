@@ -271,7 +271,10 @@ export default function PlanDetail() {
             </div>
           )}
           {["accepted", "in_progress"].includes(d.plan.status) && d.plan.balance > 0 && (
-            <RecordPayment key={d.plan.paid} plan={d.plan} onPaid={(inv) => { setJustIssued(inv); data.reload(); }} />
+            <RecordPayment
+              // A payment or a new schedule changes what is due next, so start the form again.
+              key={[d.plan.paid, ...d.plan.instalments.map((i) => i.id)].join()}
+              plan={d.plan} onPaid={(inv) => { setJustIssued(inv); data.reload(); }} />
           )}
           {d.plan.status === "draft" && (
             <p className="text-sm text-slate-600">Payments can be recorded once the patient accepts the plan.</p>

@@ -58,7 +58,7 @@ class ClinicCreate(In):
     address: str | None = Field(None, max_length=500)
     trn: str | None = Field(None, pattern=TRN_PATTERN)
     phone: str | None = Field(None, max_length=30)
-    email: str | None = Field(None, max_length=254)
+    email: EmailStr | None = None
     # The person setting the clinic up; shown in the app and on the doctor list.
     owner_name: str | None = Field(None, max_length=200, exclude=True)
     invoice_prefix: Prefix = "INV-"
@@ -70,7 +70,7 @@ class ClinicUpdate(In):
     address: str | None = Field(None, max_length=500)
     trn: str | None = Field(None, pattern=TRN_PATTERN)
     phone: str | None = Field(None, max_length=30)
-    email: str | None = Field(None, max_length=254)
+    email: EmailStr | None = None
     invoice_prefix: Prefix | None = None
     credit_note_prefix: Prefix | None = None
 

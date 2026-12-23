@@ -40,3 +40,4 @@ def test_clinic_contact_can_be_changed_and_cleared(client):
     clinic_id = client.post("/clinics", json={"name": "Smile"}).json()["id"]
     assert client.patch(f"/clinics/{clinic_id}", json={"phone": "04 123 4567"}).json()["phone"] == "04 123 4567"
     assert client.patch(f"/clinics/{clinic_id}", json={"phone": None}).json()["phone"] is None
+    assert client.patch(f"/clinics/{clinic_id}", json={"email": "not an email"}).status_code == 422

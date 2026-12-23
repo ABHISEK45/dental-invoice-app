@@ -125,7 +125,7 @@ export default function NewPlan() {
                     <dd className="text-right font-semibold text-slate-900"><Money fils={preview.total} /></dd>
                   </>
                 ) : (
-                  <dd className="col-span-2 text-red-700">The discount can't be more than the subtotal.</dd>
+                  <dd className="col-span-2 text-red-700">{discountFils === null ? "Enter the discount like 100.00" : "The discount can't be more than the subtotal."}</dd>
                 )}
               </dl>
             </div>
