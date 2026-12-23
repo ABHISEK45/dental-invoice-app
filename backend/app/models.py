@@ -9,6 +9,7 @@ from datetime import date, datetime
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -18,6 +19,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -63,6 +65,7 @@ class User(TimestampMixin, Base):
     __table_args__ = (
         one_of("role", USER_ROLES),
         UniqueConstraint("clinic_id", "email"),
+        UniqueConstraint("clinic_id", "auth_user_id"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -70,6 +73,10 @@ class User(TimestampMixin, Base):
     email: Mapped[str] = mapped_column(String(320))
     name: Mapped[str | None] = mapped_column(String(200))
     role: Mapped[str] = mapped_column(String(20))
+    # Supabase user id, filled in the first time this person signs in.
+    auth_user_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    # Staff who leave are switched off rather than deleted, since plans name their doctor.
+    active: Mapped[bool] = mapped_column(Boolean, server_default=true())
 
 
 class Procedure(TimestampMixin, Base):

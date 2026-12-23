@@ -35,12 +35,23 @@ alembic revision --autogenerate -m "what changed"
 alembic upgrade head
 ```
 
+## Sign-in
+
+Every request needs `Authorization: Bearer <Supabase access token>`. Set `SUPABASE_URL` to the Supabase
+project URL; tokens are checked against the project's public signing keys (JWT signing keys, the default for
+new Supabase projects), plus issuer, audience and expiry. Each `/clinics/{id}/...` request also checks that
+the signed-in person is active staff at that clinic, and owner-only actions check the role.
+In Supabase, keep "Confirm email" switched on, so nobody can sign up with someone else's email.
+
 ## API so far
 
-Open http://localhost:8000/docs for the full list. Until auth is added, the clinic is part of the URL.
+Open http://localhost:8000/docs for the full list.
+
+- `GET /me`: the clinics the signed-in person works at, with their role
 
 - `POST /clinics`, `GET/PATCH /clinics/{id}`: clinic setup (name, address, TRN, logo, invoice prefixes)
-- `GET/POST /clinics/{id}/users`: doctors and staff (owner, doctor, receptionist)
+- `GET/POST /clinics/{id}/users`, `PATCH .../users/{user_id}`: doctors and staff (owner, doctor, receptionist);
+  switch someone's access off with `active: false`
 - `GET/POST /clinics/{id}/procedures`, `GET/PATCH .../{procedure_id}`: price list, each marked `zero_rated` or `standard`
 - `GET/POST /clinics/{id}/patients` (search with `?q=`), `GET/PATCH .../{patient_id}`
 - `POST /clinics/{id}/patients/import`: CSV upload with a `name` column and optional `phone` and `email`.

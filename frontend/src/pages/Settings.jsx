@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { api, clearClinicId, getClinicId } from "../api";
+import { api } from "../api";
 import { ErrorBox, Field, Loading, Page, useAction } from "../components/ui";
+import { useIsOwner, useSession } from "../session";
 import { useLoad } from "../useLoad";
 
-function ClinicForm({ clinic, onSaved }) {
+function ClinicForm({ clinic, onSaved, readOnly }) {
   const [form, setForm] = useState(clinic);
   const { busy, error, run } = useAction();
   const [saved, setSaved] = useState(false);
@@ -28,6 +29,7 @@ function ClinicForm({ clinic, onSaved }) {
 
   return (
     <form onSubmit={save} className="card grid gap-3 sm:grid-cols-2">
+      <fieldset disabled={readOnly} className="contents">
       <Field label="Clinic name"><input className="input" required value={form.name} onChange={set("name")} /></Field>
       <Field label="TRN"><input className="input" inputMode="numeric" pattern="\d{15}" value={form.trn || ""} onChange={set("trn")} /></Field>
       <Field label="Address" className="sm:col-span-2"><input className="input" value={form.address || ""} onChange={set("address")} /></Field>
@@ -37,16 +39,56 @@ function ClinicForm({ clinic, onSaved }) {
       <Field label={`Credit note prefix (next: ${form.credit_note_prefix}${String(clinic.next_credit_note_number).padStart(5, "0")})`}>
         <input className="input" required value={form.credit_note_prefix} onChange={set("credit_note_prefix")} />
       </Field>
-      <div className="flex items-center gap-3 sm:col-span-2">
-        <button className="btn" disabled={busy}>Save</button>
-        {saved && <span className="text-sm text-green-700">Saved</span>}
-      </div>
+      {!readOnly && (
+        <div className="flex items-center gap-3 sm:col-span-2">
+          <button className="btn" disabled={busy}>Save</button>
+          {saved && <span className="text-sm text-green-700">Saved</span>}
+        </div>
+      )}
+      </fieldset>
       <div className="sm:col-span-2"><ErrorBox error={error} /></div>
     </form>
   );
 }
 
+function StaffRow({ user, isOwner, onChange }) {
+  const isMe = useSession().userId === user.id;
+  const { busy, error, run } = useAction();
+  const update = (changes) =>
+    run(async () => {
+      await api.patch(`/users/${user.id}`, changes);
+      onChange();
+    });
+  return (
+    <tr className={user.active ? "" : "text-slate-400"}>
+      <td>{user.name || "—"}</td>
+      <td>{user.email}{!user.signed_in && <span className="ml-2 text-xs text-slate-500">(hasn't signed in yet)</span>}</td>
+      <td>
+        {isOwner && !isMe ? (
+          <select className="input py-1" value={user.role} disabled={busy} onChange={(e) => update({ role: e.target.value })}>
+            <option value="doctor">Doctor</option>
+            <option value="receptionist">Receptionist</option>
+            <option value="owner">Owner</option>
+          </select>
+        ) : (
+          <span className="capitalize">{user.role}</span>
+        )}
+        <ErrorBox error={error} />
+      </td>
+      <td className="text-right">
+        {isMe && <span className="text-xs text-slate-500">You</span>}
+        {isOwner && !isMe && (
+          <button className={user.active ? "btn-danger" : "btn-secondary"} disabled={busy} onClick={() => update({ active: !user.active })}>
+            {user.active ? "Remove access" : "Give access"}
+          </button>
+        )}
+      </td>
+    </tr>
+  );
+}
+
 function Staff() {
+  const isOwner = useIsOwner();
   const users = useLoad(() => api.get("/users"));
   const [form, setForm] = useState({ name: "", email: "", role: "doctor" });
   const { busy, error, run } = useAction();
@@ -64,45 +106,45 @@ function Staff() {
   return (
     <div className="card space-y-3">
       <h2 className="font-medium">Doctors and staff</h2>
+      <p className="text-sm text-slate-600">
+        Add someone's email here, then they create an account with that same email to get in. Owners can change
+        clinic details, staff, the price list, refunds and the accountant export.
+      </p>
       <Loading {...users}>
-        <table className="table">
-          <thead><tr><th>Name</th><th>Email</th><th>Role</th></tr></thead>
-          <tbody>
-            {(users.data || []).map((u) => (
-              <tr key={u.id}><td>{u.name || "—"}</td><td>{u.email}</td><td className="capitalize">{u.role}</td></tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="overflow-x-auto">
+          <table className="table">
+            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th></th></tr></thead>
+            <tbody>
+              {(users.data || []).map((u) => <StaffRow key={u.id} user={u} isOwner={isOwner} onChange={users.reload} />)}
+            </tbody>
+          </table>
+        </div>
       </Loading>
-      <form onSubmit={add} className="grid gap-2 sm:grid-cols-4 sm:items-end">
-        <Field label="Name"><input className="input" value={form.name} onChange={set("name")} /></Field>
-        <Field label="Email"><input className="input" type="email" required value={form.email} onChange={set("email")} /></Field>
-        <Field label="Role">
-          <select className="input" value={form.role} onChange={set("role")}>
-            <option value="doctor">Doctor</option>
-            <option value="receptionist">Receptionist</option>
-            <option value="owner">Owner</option>
-          </select>
-        </Field>
-        <button className="btn" disabled={busy}>Add</button>
-      </form>
+      {isOwner && (
+        <form onSubmit={add} className="grid gap-2 sm:grid-cols-4 sm:items-end">
+          <Field label="Name"><input className="input" value={form.name} onChange={set("name")} /></Field>
+          <Field label="Email"><input className="input" type="email" required value={form.email} onChange={set("email")} /></Field>
+          <Field label="Role">
+            <select className="input" value={form.role} onChange={set("role")}>
+              <option value="doctor">Doctor</option>
+              <option value="receptionist">Receptionist</option>
+              <option value="owner">Owner</option>
+            </select>
+          </Field>
+          <button className="btn" disabled={busy}>Add</button>
+        </form>
+      )}
       <ErrorBox error={error} />
     </div>
   );
 }
 
 export default function Settings() {
+  const isOwner = useIsOwner();
   const clinic = useLoad(() => api.get(""));
-  const switchClinic = () => {
-    clearClinicId();
-    window.location.assign("/");
-  };
   return (
-    <Page title="Clinic" actions={<button className="btn-secondary" onClick={switchClinic}>Switch clinic</button>}>
-      <p className="text-sm text-slate-600">
-        Clinic number <strong>{getClinicId()}</strong>. Use it to open this clinic on another device.
-      </p>
-      <Loading {...clinic}>{clinic.data && <ClinicForm clinic={clinic.data} onSaved={clinic.reload} />}</Loading>
+    <Page title="Clinic">
+      <Loading {...clinic}>{clinic.data && <ClinicForm clinic={clinic.data} onSaved={clinic.reload} readOnly={!isOwner} />}</Loading>
       <Staff />
     </Page>
   );

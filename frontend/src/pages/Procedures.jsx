@@ -2,11 +2,12 @@ import { useState } from "react";
 import { api } from "../api";
 import { ErrorBox, Field, Loading, Money, Page, useAction } from "../components/ui";
 import { formatAED, parseAED } from "../money";
+import { useIsOwner } from "../session";
 import { useLoad } from "../useLoad";
 
 const CATEGORY = { zero_rated: "0% (zero-rated)", standard: "5% (standard)" };
 
-function ProcedureRow({ procedure, onSaved }) {
+function ProcedureRow({ procedure, onSaved, canEdit }) {
   const [editing, setEditing] = useState(false);
   const [price, setPrice] = useState(formatAED(procedure.default_price));
   const [category, setCategory] = useState(procedure.vat_category);
@@ -27,7 +28,7 @@ function ProcedureRow({ procedure, onSaved }) {
         <td>{procedure.name}</td>
         <td className="text-right"><Money fils={procedure.default_price} /></td>
         <td>{CATEGORY[procedure.vat_category]}</td>
-        <td className="text-right"><button className="link text-sm" onClick={() => setEditing(true)}>Edit</button></td>
+        <td className="text-right">{canEdit && <button className="link text-sm" onClick={() => setEditing(true)}>Edit</button>}</td>
       </tr>
     );
   }
@@ -50,6 +51,7 @@ function ProcedureRow({ procedure, onSaved }) {
 }
 
 export default function Procedures() {
+  const isOwner = useIsOwner();
   const procedures = useLoad(() => api.get("/procedures"));
   const [form, setForm] = useState({ name: "", price: "", vat_category: "" });
   const { busy, error, run } = useAction();
@@ -72,6 +74,7 @@ export default function Procedures() {
         Mark each procedure 0% or 5% VAT. Dental treatment is usually zero-rated and cosmetic work is usually
         standard-rated; your accountant decides, the app never guesses. Prices are before VAT.
       </p>
+      {isOwner && (
       <form onSubmit={add} className="card grid gap-2 sm:grid-cols-4 sm:items-end">
         <Field label="Procedure"><input className="input" required value={form.name} onChange={set("name")} /></Field>
         <Field label="Price (AED, before VAT)"><input className="input" inputMode="decimal" required value={form.price} onChange={set("price")} /></Field>
@@ -85,13 +88,14 @@ export default function Procedures() {
         <button className="btn" disabled={busy}>Add procedure</button>
         <div className="sm:col-span-4"><ErrorBox error={error} /></div>
       </form>
+      )}
       <div className="card overflow-x-auto">
         <Loading {...procedures}>
           {procedures.data?.length ? (
             <table className="table">
               <thead><tr><th>Procedure</th><th className="text-right">Price</th><th>VAT</th><th></th></tr></thead>
               <tbody>
-                {procedures.data.map((p) => <ProcedureRow key={p.id} procedure={p} onSaved={procedures.reload} />)}
+                {procedures.data.map((p) => <ProcedureRow key={p.id} procedure={p} onSaved={procedures.reload} canEdit={isOwner} />)}
               </tbody>
             </table>
           ) : (

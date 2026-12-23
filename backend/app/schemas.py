@@ -57,12 +57,32 @@ class UserCreate(BaseModel):
     role: Role
 
 
+class UserUpdate(BaseModel):
+    name: str | None = Field(None, max_length=200)
+    role: Role | None = None
+    active: bool | None = None
+
+
 class UserOut(ORM):
     id: int
     clinic_id: int
     email: str
     name: str | None
     role: Role
+    active: bool
+    signed_in: bool = Field(description="Has signed in at least once")
+
+
+class Membership(BaseModel):
+    clinic_id: int
+    clinic_name: str
+    role: Role
+    user_id: int
+
+
+class MeOut(BaseModel):
+    email: str
+    clinics: list[Membership]
 
 
 # Procedures (price list)

@@ -1,31 +1,89 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import apply_update, get_clinic
+from app.api.deps import apply_update, get_clinic, get_in_clinic, owner_only
+from app.auth import Account, current_account
 from app.db import get_db
 from app.models import Clinic, User
-from app.schemas import ClinicCreate, ClinicOut, ClinicUpdate, UserCreate, UserOut
+from app.schemas import (
+    ClinicCreate,
+    ClinicOut,
+    ClinicUpdate,
+    Membership,
+    MeOut,
+    UserCreate,
+    UserOut,
+    UserUpdate,
+)
 
-router = APIRouter(prefix="/clinics", tags=["clinics"])
+router = APIRouter(tags=["clinics"])
 
 
-@router.post("", response_model=ClinicOut, status_code=201)
-def create_clinic(data: ClinicCreate, db: Session = Depends(get_db)):
+def user_out(user: User) -> UserOut:
+    return UserOut(
+        id=user.id,
+        clinic_id=user.clinic_id,
+        email=user.email,
+        name=user.name,
+        role=user.role,
+        active=user.active,
+        signed_in=user.auth_user_id is not None,
+    )
+
+
+@router.get("/me", response_model=MeOut)
+def me(account: Account = Depends(current_account), db: Session = Depends(get_db)):
+    """The clinics the signed-in person works at."""
+    rows = db.execute(
+        select(User, Clinic.name)
+        .join(Clinic, Clinic.id == User.clinic_id)
+        .where(
+            User.active.is_(True),
+            or_(
+                User.auth_user_id == account.id,
+                (User.auth_user_id.is_(None)) & (func.lower(User.email) == account.email),
+            ),
+        )
+        .order_by(Clinic.name)
+    ).all()
+    linked = False
+    for user, _ in rows:
+        if user.auth_user_id is None:
+            user.auth_user_id = account.id
+            linked = True
+    if linked:
+        db.commit()
+    return MeOut(
+        email=account.email,
+        clinics=[
+            Membership(clinic_id=u.clinic_id, clinic_name=name, role=u.role, user_id=u.id)
+            for u, name in rows
+        ],
+    )
+
+
+@router.post("/clinics", response_model=ClinicOut, status_code=201)
+def create_clinic(
+    data: ClinicCreate, account: Account = Depends(current_account), db: Session = Depends(get_db)
+):
+    """Create a clinic. The person creating it becomes its owner."""
     clinic = Clinic(**data.model_dump())
     db.add(clinic)
+    db.flush()
+    db.add(User(clinic_id=clinic.id, email=account.email, role="owner", auth_user_id=account.id))
     db.commit()
     db.refresh(clinic)
     return clinic
 
 
-@router.get("/{clinic_id}", response_model=ClinicOut)
+@router.get("/clinics/{clinic_id}", response_model=ClinicOut)
 def read_clinic(clinic: Clinic = Depends(get_clinic)):
     return clinic
 
 
-@router.patch("/{clinic_id}", response_model=ClinicOut)
+@router.patch("/clinics/{clinic_id}", response_model=ClinicOut, dependencies=[Depends(owner_only)])
 def update_clinic(
     data: ClinicUpdate, clinic: Clinic = Depends(get_clinic), db: Session = Depends(get_db)
 ):
@@ -35,15 +93,22 @@ def update_clinic(
     return clinic
 
 
-@router.get("/{clinic_id}/users", response_model=list[UserOut])
+@router.get("/clinics/{clinic_id}/users", response_model=list[UserOut])
 def list_users(clinic: Clinic = Depends(get_clinic), db: Session = Depends(get_db)):
-    return db.scalars(select(User).where(User.clinic_id == clinic.id).order_by(User.id)).all()
+    users = db.scalars(select(User).where(User.clinic_id == clinic.id).order_by(User.id))
+    return [user_out(u) for u in users]
 
 
-@router.post("/{clinic_id}/users", response_model=UserOut, status_code=201)
+@router.post(
+    "/clinics/{clinic_id}/users",
+    response_model=UserOut,
+    status_code=201,
+    dependencies=[Depends(owner_only)],
+)
 def create_user(
     data: UserCreate, clinic: Clinic = Depends(get_clinic), db: Session = Depends(get_db)
 ):
+    """Add a doctor or staff member. They get access when they sign in with this email."""
     user = User(clinic_id=clinic.id, **data.model_dump())
     user.email = user.email.lower()
     db.add(user)
@@ -53,4 +118,28 @@ def create_user(
         db.rollback()
         raise HTTPException(409, "A user with this email already exists in this clinic")
     db.refresh(user)
-    return user
+    return user_out(user)
+
+
+@router.patch("/clinics/{clinic_id}/users/{user_id}", response_model=UserOut)
+def update_user(
+    user_id: int,
+    data: UserUpdate,
+    clinic: Clinic = Depends(get_clinic),
+    owner: User = Depends(owner_only),
+    db: Session = Depends(get_db),
+):
+    """Change a staff member's name or role, or switch their access off or on."""
+    user = get_in_clinic(db, User, clinic, user_id)
+    apply_update(user, data, required=("role", "active"))
+    owners_left = db.scalar(
+        select(func.count()).select_from(User).where(
+            User.clinic_id == clinic.id, User.role == "owner", User.active.is_(True)
+        )
+    )
+    if owners_left == 0:
+        db.rollback()
+        raise HTTPException(409, "A clinic needs at least one active owner")
+    db.commit()
+    db.refresh(user)
+    return user_out(user)

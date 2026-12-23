@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { API_URL, api, clinic } from "../api";
-import { Field, Loading, Money, Page } from "../components/ui";
+import { api, downloadFile } from "../api";
+import { ErrorBox, Field, Loading, Money, Page, useAction } from "../components/ui";
+import { useIsOwner } from "../session";
 import { useLoad } from "../useLoad";
 
 const ukDate = (iso) => iso.split("-").reverse().join("/");
@@ -17,6 +18,7 @@ function Stat({ label, fils, tone = "" }) {
 
 function Export({ today }) {
   const [month, setMonth] = useState(today.slice(0, 7));
+  const { busy, error, run } = useAction();
   return (
     <div className="card flex flex-wrap items-end gap-3">
       <div className="flex-1">
@@ -28,12 +30,16 @@ function Export({ today }) {
       <Field label="Month">
         <input className="input" type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
       </Field>
-      <a className="btn" href={`${API_URL}${clinic(`/exports/accountant?month=${month}`)}`}>Download Excel</a>
+      <button className="btn" disabled={busy} onClick={() => run(() => downloadFile(`/exports/accountant?month=${month}`, `vat-${month}.xlsx`))}>
+        Download Excel
+      </button>
+      <div className="w-full"><ErrorBox error={error} /></div>
     </div>
   );
 }
 
 export default function Dashboard() {
+  const isOwner = useIsOwner();
   const data = useLoad(() => api.get("/dashboard"));
   const d = data.data;
   return (
@@ -71,7 +77,7 @@ export default function Dashboard() {
               )}
             </div>
 
-            <Export today={d.today} />
+            {isOwner && <Export today={d.today} />}
           </>
         )}
       </Loading>

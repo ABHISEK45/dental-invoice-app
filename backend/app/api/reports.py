@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_clinic
+from app.api.deps import get_clinic, owner_only
 from app.db import get_db
 from app.models import Clinic
 from app.reports import accountant_export, dashboard, uae_today
@@ -38,7 +38,7 @@ def read_dashboard(clinic: Clinic = Depends(get_clinic), db: Session = Depends(g
     return data
 
 
-@router.get("/exports/accountant")
+@router.get("/exports/accountant", dependencies=[Depends(owner_only)])
 def download_accountant_export(
     month: str | None = None, clinic: Clinic = Depends(get_clinic), db: Session = Depends(get_db)
 ):

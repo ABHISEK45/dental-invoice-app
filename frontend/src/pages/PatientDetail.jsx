@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api, pdfUrl } from "../api";
+import { api, openPdf } from "../api";
 import { Badge, ErrorBox, Field, Loading, Money, Page, useAction } from "../components/ui";
 import { useLoad } from "../useLoad";
 
@@ -89,7 +89,7 @@ export default function PatientDetail() {
                       <td><Badge status={inv.status} /></td>
                       <td className="text-right"><Money fils={inv.vat_amount} prefix={false} /></td>
                       <td className="text-right"><Money fils={inv.total} /></td>
-                      <td className="text-right"><a className="link" href={pdfUrl("invoices", inv.id)} target="_blank" rel="noreferrer">PDF</a></td>
+                      <td className="text-right"><button className="link" onClick={() => openPdf("invoices", inv.id)}>PDF</button></td>
                     </tr>
                   ))}
                   {data.data.creditNotes.map((cn) => (
@@ -99,7 +99,7 @@ export default function PatientDetail() {
                       <td className="text-xs text-slate-600">{cn.reason}</td>
                       <td className="text-right"><Money fils={-cn.vat_amount} prefix={false} /></td>
                       <td className="text-right"><Money fils={-cn.total} /></td>
-                      <td className="text-right"><a className="link" href={pdfUrl("credit-notes", cn.id)} target="_blank" rel="noreferrer">PDF</a></td>
+                      <td className="text-right"><button className="link" onClick={() => openPdf("credit-notes", cn.id)}>PDF</button></td>
                     </tr>
                   ))}
                 </tbody>

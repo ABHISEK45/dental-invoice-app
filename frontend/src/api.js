@@ -1,5 +1,8 @@
-// Talks to the FastAPI backend. Until sign-in is added, the clinic id is kept in
-// this browser and goes in every URL, the same way the backend expects it.
+// Talks to the FastAPI backend, sending the Supabase sign-in token with every request.
+// The chosen clinic is remembered in this browser; the backend checks the signed-in
+// person works there on every request.
+
+import { supabase } from "./supabase";
 
 export const API_URL = import.meta.env.VITE_API_URL || "/api";
 
@@ -8,7 +11,12 @@ export const getClinicId = () => localStorage.getItem(CLINIC_KEY);
 export const setClinicId = (id) => localStorage.setItem(CLINIC_KEY, String(id));
 export const clearClinicId = () => localStorage.removeItem(CLINIC_KEY);
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
 
 function errorMessage(body, status) {
   const detail = body && body.detail;
@@ -19,17 +27,27 @@ function errorMessage(body, status) {
   return `Request failed (${status})`;
 }
 
-export async function request(method, path, body) {
-  const options = { method, headers: {} };
+async function authHeaders() {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+async function send(method, path, body) {
+  const options = { method, headers: await authHeaders() };
   if (body instanceof FormData) {
     options.body = body;
   } else if (body !== undefined) {
     options.headers["Content-Type"] = "application/json";
     options.body = JSON.stringify(body);
   }
-  const response = await fetch(`${API_URL}${path}`, options);
+  return fetch(`${API_URL}${path}`, options);
+}
+
+export async function request(method, path, body) {
+  const response = await send(method, path, body);
   const data = response.status === 204 ? null : await response.json().catch(() => null);
-  if (!response.ok) throw new ApiError(errorMessage(data, response.status));
+  if (!response.ok) throw new ApiError(errorMessage(data, response.status), response.status);
   return data;
 }
 
@@ -43,4 +61,32 @@ export const api = {
   patch: (path, body) => request("PATCH", clinic(path), body),
 };
 
-export const pdfUrl = (kind, id) => `${API_URL}${clinic(`/${kind}/${id}/pdf`)}`;
+async function fetchFile(path) {
+  const response = await send("GET", clinic(path));
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new ApiError(errorMessage(data, response.status), response.status);
+  }
+  return URL.createObjectURL(await response.blob());
+}
+
+// Open a PDF in a new tab. The tab is opened straight away so pop-up blockers allow it.
+export async function openPdf(kind, id) {
+  const tab = window.open("", "_blank");
+  try {
+    const url = await fetchFile(`/${kind}/${id}/pdf`);
+    if (tab) tab.location.href = url;
+    else window.location.href = url;
+  } catch (error) {
+    if (tab) tab.document.body.textContent = `Couldn't open the PDF: ${error.message}`;
+  }
+}
+
+export async function downloadFile(path, filename) {
+  const url = await fetchFile(path);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}

@@ -148,7 +148,9 @@ def test_other_clinic_cannot_see_invoices(client, plan):
 def test_two_receptionists_at_once_get_different_numbers():
     """Real commits on separate connections, so the clinic row lock is exercised."""
     app.dependency_overrides.pop(get_db, None)
-    client = TestClient(app)
+    from tests.conftest import OWNER, headers_for
+
+    client = TestClient(app, headers=headers_for(OWNER))
     clinic = client.post("/clinics", json={"name": "Race Clinic"}).json()
     base = f"/clinics/{clinic['id']}"
     patient = client.post(f"{base}/patients", json={"name": "P"}).json()
@@ -171,7 +173,7 @@ def test_two_receptionists_at_once_get_different_numbers():
     finally:
         with SessionLocal() as db:  # this test commits, so clean up after it
             for table in ("invoice_lines", "invoices", "payments", "instalments", "plan_items",
-                          "treatment_plans", "procedures", "patients"):
+                          "treatment_plans", "procedures", "patients", "users"):
                 db.execute(text(f"DELETE FROM {table} WHERE clinic_id = :c"), {"c": clinic["id"]})
             db.execute(text("DELETE FROM clinics WHERE id = :c"), {"c": clinic["id"]})
             db.commit()
