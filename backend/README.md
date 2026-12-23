@@ -14,6 +14,18 @@ uvicorn app.main:app --reload # http://localhost:8000/health
 pytest                        # tests use the same database, and roll back
 ```
 
+PDFs need WeasyPrint's system libraries and the Arabic font. On Ubuntu or Debian:
+`sudo apt-get install libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-noto-core`
+(on a Mac: `brew install pango` and install Noto Sans Arabic).
+
+## Docker
+
+```bash
+docker build -t dental-backend .
+docker run -p 8000:8000 -e DATABASE_URL=... dental-backend   # runs migrations, then the API
+docker run --rm dental-backend python -m scripts.check_pdf_font  # checks the Arabic font is in PDFs
+```
+
 ## Changing the database
 
 Edit `app/models.py`, then:
@@ -48,6 +60,8 @@ Open http://localhost:8000/docs for the full list. Until auth is added, the clin
 - `POST .../invoices/{invoice_id}/credit-notes`: refund all or part of an invoice with a tax credit note that
   references it. `GET /clinics/{id}/credit-notes`.
 - `GET /clinics/{id}/patients/{patient_id}/balance`: what the patient still owes on their plans.
+- `GET .../invoices/{invoice_id}/pdf` and `GET .../credit-notes/{credit_note_id}/pdf`: the PDF, with English and
+  Arabic headings.
 
 Invoice and credit note numbers (`INV-00001`, `CN-00001`) are taken inside a transaction that locks the clinic row,
 so they are sequential with no gaps or duplicates.
