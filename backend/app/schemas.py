@@ -1,7 +1,7 @@
 """Request and response shapes. Money is always whole fils (1 AED = 100 fils)."""
 
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -10,14 +10,26 @@ Role = Literal["owner", "doctor", "receptionist"]
 TRN_PATTERN = r"^\d{15}$"  # 15-digit UAE Tax Registration Number
 
 
+# 100 million AED. Far above any dental bill, and keeps sums well inside the database's limits.
+MAX_FILS = 10_000_000_000
+Fils = Annotated[int, Field(ge=0, le=MAX_FILS)]
+PositiveFils = Annotated[int, Field(gt=0, le=MAX_FILS)]
+
+
 class ORM(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+
+
+class In(BaseModel):
+    """Request bodies: spaces around text are trimmed, so "   " counts as empty."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
 
 
 # Clinics
 
 
-class ClinicCreate(BaseModel):
+class ClinicCreate(In):
     name: str = Field(min_length=1, max_length=200)
     address: str | None = None
     trn: str | None = Field(None, pattern=TRN_PATTERN)
@@ -25,7 +37,7 @@ class ClinicCreate(BaseModel):
     credit_note_prefix: str = Field("CN-", max_length=20)
 
 
-class ClinicUpdate(BaseModel):
+class ClinicUpdate(In):
     name: str | None = Field(None, min_length=1, max_length=200)
     address: str | None = None
     trn: str | None = Field(None, pattern=TRN_PATTERN)
@@ -49,13 +61,13 @@ class ClinicOut(ORM):
 # Users (doctors and staff)
 
 
-class UserCreate(BaseModel):
+class UserCreate(In):
     email: EmailStr
     name: str | None = Field(None, max_length=200)
     role: Role
 
 
-class UserUpdate(BaseModel):
+class UserUpdate(In):
     name: str | None = Field(None, max_length=200)
     role: Role | None = None
     active: bool | None = None
@@ -86,15 +98,15 @@ class MeOut(BaseModel):
 # Procedures (price list)
 
 
-class ProcedureCreate(BaseModel):
+class ProcedureCreate(In):
     name: str = Field(min_length=1, max_length=200)
-    default_price: int = Field(ge=0, description="Price before VAT, in fils")
+    default_price: Fils = Field(description="Price before VAT, in fils")
     vat_category: VatCategory
 
 
-class ProcedureUpdate(BaseModel):
+class ProcedureUpdate(In):
     name: str | None = Field(None, min_length=1, max_length=200)
-    default_price: int | None = Field(None, ge=0)
+    default_price: Fils | None = None
     vat_category: VatCategory | None = None
 
 
@@ -109,13 +121,13 @@ class ProcedureOut(ORM):
 # Patients
 
 
-class PatientCreate(BaseModel):
+class PatientCreate(In):
     name: str = Field(min_length=1, max_length=200)
     phone: str | None = Field(None, max_length=30)
     email: EmailStr | None = None
 
 
-class PatientUpdate(BaseModel):
+class PatientUpdate(In):
     name: str | None = Field(None, min_length=1, max_length=200)
     phone: str | None = Field(None, max_length=30)
     email: EmailStr | None = None
@@ -145,27 +157,27 @@ class PatientImportResult(BaseModel):
 PlanStatus = Literal["draft", "accepted", "in_progress", "completed", "cancelled"]
 
 
-class PlanItemIn(BaseModel):
+class PlanItemIn(In):
     procedure_id: int
-    price: int | None = Field(None, ge=0, description="Fils before VAT; defaults to the price list")
+    price: Fils | None = Field(None, description="Fils before VAT; defaults to the price list")
     tooth_number: str | None = Field(None, max_length=10)
     stage: str | None = Field(None, max_length=100)
 
 
-class PlanCreate(BaseModel):
+class PlanCreate(In):
     patient_id: int
     doctor_id: int | None = None
-    discount: int = Field(0, ge=0, description="Fils, taken off before VAT")
-    items: list[PlanItemIn] = Field(min_length=1)
+    discount: Fils = Field(0, description="Fils, taken off before VAT")
+    items: list[PlanItemIn] = Field(min_length=1, max_length=100)
 
 
-class PlanUpdate(BaseModel):
+class PlanUpdate(In):
     doctor_id: int | None = None
-    discount: int | None = Field(None, ge=0)
-    items: list[PlanItemIn] | None = Field(None, min_length=1)
+    discount: Fils | None = None
+    items: list[PlanItemIn] | None = Field(None, min_length=1, max_length=100)
 
 
-class PlanStatusIn(BaseModel):
+class PlanStatusIn(In):
     status: PlanStatus
 
 
@@ -206,8 +218,8 @@ class PlanOut(BaseModel):
     instalments: list[InstalmentOut]
 
 
-class ScheduleIn(BaseModel):
-    deposit: int = Field(ge=0, description="Fils")
+class ScheduleIn(In):
+    deposit: Fils = Field(description="Fils")
     deposit_date: date
     instalments: int = Field(ge=0, le=120, description="Number of instalments after the deposit")
     first_due_date: date | None = None
@@ -219,9 +231,9 @@ class ScheduleIn(BaseModel):
 PaymentMethod = Literal["cash", "card", "bank_transfer"]
 
 
-class PaymentCreate(BaseModel):
+class PaymentCreate(In):
     treatment_plan_id: int
-    amount: int = Field(gt=0, description="Fils")
+    amount: PositiveFils = Field(description="Fils")
     method: PaymentMethod
     received_at: datetime | None = Field(None, description="Defaults to now")
 
@@ -264,9 +276,9 @@ class PaymentResult(BaseModel):
     invoice: InvoiceOut
 
 
-class CreditNoteCreate(BaseModel):
+class CreditNoteCreate(In):
     reason: str = Field(min_length=1, max_length=500)
-    amount: int | None = Field(None, gt=0, description="Fils to refund; defaults to all that is left")
+    amount: PositiveFils | None = Field(None, description="Fils to refund; defaults to all that is left")
 
 
 class CreditNoteOut(ORM):

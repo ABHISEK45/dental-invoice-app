@@ -122,13 +122,14 @@ def plan_money(db: Session, plan: TreatmentPlan) -> PlanMoney:
         .join(Payment, Payment.id == Invoice.payment_id)
         .where(Payment.treatment_plan_id == plan.id)
     ).one()
+    # Postgres sums bigints as numeric, which arrives as Decimal: turn it back into whole fils.
     return PlanMoney(
         total=plan.total,
         zero_rated_total=zero_total,
         vat=sum(line.vat for line in lines),
-        paid=invoiced[0] - credited[0],
-        zero_rated_invoiced=invoiced[1] - credited[1],
-        vat_invoiced=invoiced[2] - credited[2],
+        paid=int(invoiced[0] - credited[0]),
+        zero_rated_invoiced=int(invoiced[1] - credited[1]),
+        vat_invoiced=int(invoiced[2] - credited[2]),
     )
 
 

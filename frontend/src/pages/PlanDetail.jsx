@@ -6,7 +6,8 @@ import { formatAED, parseAED } from "../money";
 import { useIsOwner } from "../session";
 import { useLoad } from "../useLoad";
 
-const today = () => new Date().toISOString().slice(0, 10);
+// Today's date on this device (toISOString would give the UTC date, a day behind before 4 AM in the UAE).
+const today = () => new Date().toLocaleDateString("en-CA");
 
 function StatusActions({ plan, onChange }) {
   const { busy, error, run } = useAction();
@@ -25,7 +26,7 @@ function StatusActions({ plan, onChange }) {
         <button className="btn" disabled={busy} onClick={() => move("completed")}>Mark completed</button>
       )}
       {!["completed", "cancelled"].includes(plan.status) && (
-        <button className="btn-danger" disabled={busy} onClick={() => move("cancelled", "Cancel this plan? Refunds are made with credit notes below.")}>
+        <button className="btn-danger" disabled={busy} onClick={() => move("cancelled", "Cancel this plan? If the patient has paid anything, refund it first with a credit note below.")}>
           Cancel plan
         </button>
       )}

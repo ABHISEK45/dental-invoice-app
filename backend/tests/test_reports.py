@@ -69,8 +69,8 @@ def test_dashboard(client, clinic):
 
 def test_accountant_export(client, clinic):
     plan = clinic["make_plan"]("Aisha", {"deposit": 605000, "deposit_date": "2027-01-01", "instalments": 0})
-    first = clinic["pay"](plan, 200000, datetime(2027, 1, 10, 12, tzinfo=UAE))
-    clinic["pay"](plan, 405000, datetime(2027, 1, 31, 23, 30, tzinfo=UAE))
+    first = clinic["pay"](plan, 200000, datetime(2026, 11, 10, 12, tzinfo=UAE))
+    clinic["pay"](plan, 405000, datetime(2026, 11, 30, 23, 30, tzinfo=UAE))
     client.post(f"{clinic['base']}/invoices/{first['id']}/credit-notes", json={"reason": "Refund", "amount": 50000})
 
     # Invoices are dated when issued (now), so export the current month.
