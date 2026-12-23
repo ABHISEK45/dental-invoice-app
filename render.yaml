@@ -11,12 +11,11 @@ services:
     branch: main
     healthCheckPath: /health
     envVars:
-      # Supabase > Connect > Session pooler address, without the password.
+      # Render's own Postgres (below) hands its address and password straight to the backend.
       - key: DATABASE_URL
-        value: postgresql://postgres.flqapivvsokqwemjimjh@aws-0-ap-south-1.pooler.supabase.com:5432/postgres
-      # The database password alone (Supabase > Connect > Reset database password). Paste it as is.
-      - key: DB_PASSWORD
-        sync: false
+        fromDatabase:
+          name: dental-invoice-db
+          property: connectionString
       # Render makes a long random value, used to sign shared invoice links.
       - key: SHARE_SECRET
         generateValue: true
@@ -27,3 +26,14 @@ services:
         value: https://dental-invoice-app.vercel.app
       - key: PUBLIC_API_URL
         value: https://dental-invoice-api.onrender.com
+
+databases:
+  # Free plan for the demo with made-up data: 1 GB, and Render deletes it 30 days after it is made.
+  # Move to a paid plan (or a UAE-region database) before a real clinic uses the app.
+  - name: dental-invoice-db
+    databaseName: dental
+    user: dental
+    region: singapore
+    plan: free
+    postgresMajorVersion: "16"
+    ipAllowList: []  # reachable only from Render services, not the internet
