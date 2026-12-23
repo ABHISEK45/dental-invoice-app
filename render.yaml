@@ -11,8 +11,11 @@ services:
     branch: main
     healthCheckPath: /health
     envVars:
-      # Supabase > Connect > Session pooler connection string, with the database password filled in.
+      # Supabase > Connect > Session pooler address, without the password.
       - key: DATABASE_URL
+        value: postgresql://postgres.flqapivvsokqwemjimjh@aws-0-ap-south-1.pooler.supabase.com:5432/postgres
+      # The database password alone (Supabase > Connect > Reset database password). Paste it as is.
+      - key: DB_PASSWORD
         sync: false
       # Render makes a long random value, used to sign shared invoice links.
       - key: SHARE_SECRET
