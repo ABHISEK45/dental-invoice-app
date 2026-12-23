@@ -48,7 +48,7 @@ export default function Invoices() {
                         <td className="text-right"><Money fils={inv.total_standard} prefix={false} /></td>
                         <td className="text-right"><Money fils={inv.vat_amount} prefix={false} /></td>
                         <td className="text-right"><Money fils={inv.total} prefix={false} /></td>
-                        <td className="text-right"><button className="link" onClick={() => openPdf("invoices", inv.id)}>PDF</button></td>
+                        <td className="text-right"><button className="link" onClick={() => openPdf("invoices", inv.id, inv.invoice_number)}>PDF</button></td>
                       </tr>
                     ))}
                   </tbody>
@@ -72,7 +72,7 @@ export default function Invoices() {
                         <td>{cn.reason}</td>
                         <td className="text-right"><Money fils={cn.vat_amount} prefix={false} /></td>
                         <td className="text-right"><Money fils={cn.total} prefix={false} /></td>
-                        <td className="text-right"><button className="link" onClick={() => openPdf("credit-notes", cn.id)}>PDF</button></td>
+                        <td className="text-right"><button className="link" onClick={() => openPdf("credit-notes", cn.id, cn.credit_note_number)}>PDF</button></td>
                       </tr>
                     ))}
                   </tbody>

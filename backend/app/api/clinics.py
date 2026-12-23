@@ -6,7 +6,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import apply_update, get_clinic, get_in_clinic, link_account, owner_only
+from app.api.deps import apply_update, get_clinic, get_in_clinic, get_member, link_account, owner_only
 from app.auth import Account, current_account
 from app.billing import lock_clinic
 from app.db import get_db
@@ -17,6 +17,7 @@ from app.schemas import (
     ClinicUpdate,
     Membership,
     MeOut,
+    MyNameUpdate,
     UserCreate,
     UserOut,
     UserUpdate,
@@ -64,7 +65,7 @@ def me(account: Account = Depends(current_account), db: Session = Depends(get_db
     return MeOut(
         email=account.email,
         clinics=[
-            Membership(clinic_id=u.clinic_id, clinic_name=name, role=u.role, user_id=u.id)
+            Membership(clinic_id=u.clinic_id, clinic_name=name, role=u.role, user_id=u.id, name=u.name)
             for u, name in rows
         ],
     )
@@ -83,7 +84,15 @@ def create_clinic(
     clinic = Clinic(**data.model_dump())
     db.add(clinic)
     db.flush()
-    db.add(User(clinic_id=clinic.id, email=account.email, role="owner", auth_user_id=account.id))
+    db.add(
+        User(
+            clinic_id=clinic.id,
+            email=account.email,
+            name=data.owner_name or None,
+            role="owner",
+            auth_user_id=account.id,
+        )
+    )
     db.commit()
     db.refresh(clinic)
     return clinic
@@ -102,6 +111,17 @@ def update_clinic(
     db.commit()
     db.refresh(clinic)
     return clinic
+
+
+@router.patch("/clinics/{clinic_id}/me", response_model=UserOut)
+def update_my_name(
+    data: MyNameUpdate, member: User = Depends(get_member), db: Session = Depends(get_db)
+):
+    """Anyone can change the name shown for themselves; roles stay with the owner."""
+    member.name = data.name or None
+    db.commit()
+    db.refresh(member)
+    return user_out(member)
 
 
 @router.get("/clinics/{clinic_id}/users", response_model=list[UserOut])

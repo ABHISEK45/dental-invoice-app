@@ -180,7 +180,7 @@ function PlanInvoices({ invoices, creditNotes, onChange }) {
                   {notes.map((cn) => (
                     <div key={cn.id} className="text-xs text-slate-600">
                       {cn.credit_note_number}: −<Money fils={cn.total} prefix={false} /> ({cn.reason}){" "}
-                      <button className="link" onClick={() => openPdf("credit-notes", cn.id)}>PDF</button>
+                      <button className="link" onClick={() => openPdf("credit-notes", cn.id, cn.credit_note_number)}>PDF</button>
                     </div>
                   ))}
                   {crediting === inv.id && <CreditNoteForm invoice={inv} left={left} onDone={() => { setCrediting(null); onChange(); }} />}
@@ -191,7 +191,7 @@ function PlanInvoices({ invoices, creditNotes, onChange }) {
                 <td className="text-right"><Money fils={inv.vat_amount} prefix={false} /></td>
                 <td className="text-right"><Money fils={inv.total} /></td>
                 <td className="space-x-3 text-right whitespace-nowrap">
-                  <button className="link" onClick={() => openPdf("invoices", inv.id)}>PDF</button>{" "}
+                  <button className="link" onClick={() => openPdf("invoices", inv.id, inv.invoice_number)}>PDF</button>{" "}
                   <button className="link" onClick={() => shareOnWhatsApp("invoices", inv.id)}>WhatsApp</button>
                   {isOwner && left > 0 && (
                     <button className="link text-red-700" onClick={() => setCrediting(crediting === inv.id ? null : inv.id)}>Refund</button>
@@ -266,12 +266,15 @@ export default function PlanDetail() {
           {justIssued && (
             <div className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-900">
               Payment recorded. Invoice {justIssued.invoice_number} issued.{" "}
-              <button className="link" onClick={() => openPdf("invoices", justIssued.id)}>Open PDF</button>{" · "}
+              <button className="link" onClick={() => openPdf("invoices", justIssued.id, justIssued.invoice_number)}>Open PDF</button>{" · "}
               <button className="link" onClick={() => shareOnWhatsApp("invoices", justIssued.id)}>Send by WhatsApp</button>
             </div>
           )}
           {["accepted", "in_progress"].includes(d.plan.status) && d.plan.balance > 0 && (
-            <RecordPayment key={d.plan.paid} plan={d.plan} onPaid={(inv) => { setJustIssued(inv); data.reload(); }} />
+            <RecordPayment
+              // A payment or a new schedule changes what is due next, so start the form again.
+              key={[d.plan.paid, ...d.plan.instalments.map((i) => i.id)].join()}
+              plan={d.plan} onPaid={(inv) => { setJustIssued(inv); data.reload(); }} />
           )}
           {d.plan.status === "draft" && (
             <p className="text-sm text-slate-600">Payments can be recorded once the patient accepts the plan.</p>

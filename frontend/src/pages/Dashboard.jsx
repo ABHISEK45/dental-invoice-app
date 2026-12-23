@@ -38,6 +38,38 @@ function Export({ today }) {
   );
 }
 
+// For a new clinic: what to do first, ticked off as it gets done. Gone once all are done.
+function GettingStarted() {
+  const steps = useLoad(async () => {
+    const [clinic, procedures, patients] = await Promise.all([
+      api.get(""),
+      api.get("/procedures"),
+      api.get("/patients?limit=1"),
+    ]);
+    return [
+      ["Add the clinic's TRN and address", Boolean(clinic.trn && clinic.address), "/settings"],
+      ["Add your procedures and prices", procedures.length > 0, "/procedures"],
+      ["Add a patient, then a treatment plan", patients.length > 0, "/patients"],
+    ];
+  });
+  if (!steps.data || steps.data.every(([, done]) => done)) return null;
+  return (
+    <div className="card space-y-2 border-teal-200 bg-teal-50">
+      <h2 className="font-medium text-teal-900">Getting started</h2>
+      <ol className="space-y-1 text-sm">
+        {steps.data.map(([label, done, to], i) => (
+          <li key={to} className="flex items-center gap-2">
+            <span className={`flex h-5 w-5 items-center justify-center rounded-full text-xs ${done ? "bg-teal-700 text-white" : "border border-teal-700 text-teal-800"}`}>
+              {done ? "✓" : i + 1}
+            </span>
+            {done ? <span className="text-slate-500 line-through">{label}</span> : <Link className="link" to={to}>{label}</Link>}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 export default function Dashboard() {
   const isOwner = useIsOwner();
   const data = useLoad(() => api.get("/dashboard"));
@@ -47,6 +79,7 @@ export default function Dashboard() {
       <Loading {...data}>
         {d && (
           <>
+            <GettingStarted />
             <div className="grid gap-3 sm:grid-cols-4">
               <Stat label="Collected today" fils={d.collected_today} />
               <Stat label="Collected this month" fils={d.collected_this_month} />

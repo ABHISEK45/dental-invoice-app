@@ -123,15 +123,34 @@ async function fetchFile(path) {
 }
 
 // Open a PDF in a new tab. The tab is opened straight away so pop-up blockers allow it.
-export async function openPdf(kind, id) {
+// With a title (the invoice number), the tab is named after it, not after the file's random address.
+export async function openPdf(kind, id, title) {
   const tab = window.open("", "_blank");
   try {
     const url = await fetchFile(`/${kind}/${id}/pdf`);
-    if (tab) tab.location.href = url;
+    if (tab && title && showsPdfInPage()) showInTab(tab, url, title);
+    else if (tab) tab.location.href = url;
     else window.location.href = url;
   } catch (error) {
     if (tab) tab.document.body.textContent = `Couldn't open the PDF: ${error.message}`;
   }
+}
+
+// Phones and tablets show a PDF inside a page as blank or only its first page; they get the file itself.
+function showsPdfInPage() {
+  const touch = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  return navigator.pdfViewerEnabled !== false && !touch;
+}
+
+function showInTab(tab, url, title) {
+  const doc = tab.document;
+  doc.title = title;
+  doc.body.style.margin = "0";
+  const frame = doc.createElement("iframe");
+  frame.src = url;
+  frame.title = title;
+  frame.style.cssText = "border:0;width:100vw;height:100vh;display:block";
+  doc.body.replaceChildren(frame);
 }
 
 export async function downloadFile(path, filename) {

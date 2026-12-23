@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatAED, parseAED } from "./money";
+import { formatAED, parseAED, planTotals } from "./money";
 
 describe("money", () => {
   it("formats fils as AED", () => {
@@ -15,5 +15,19 @@ describe("money", () => {
     expect(parseAED("1.005")).toBeNull();
     expect(parseAED("-5")).toBeNull();
     expect(parseAED("abc")).toBeNull();
+  });
+});
+
+describe("planTotals", () => {
+  it("matches the backend for the live-check plan", () => {
+    const t = planTotals(
+      [{ price: 150000, vat_category: "zero_rated" }, { price: 100000, vat_category: "standard" }],
+      10000,
+    );
+    expect(t).toEqual({ discount: 10000, vat: 4800, total: 244800 });
+  });
+  it("rounds VAT half up and refuses a discount above the price", () => {
+    expect(planTotals([{ price: 10, vat_category: "standard" }], 0).vat).toBe(1); // 0.5 fils -> 1
+    expect(planTotals([{ price: 100, vat_category: "standard" }], 200)).toBeNull();
   });
 });

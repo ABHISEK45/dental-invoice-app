@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ErrorBox, Field, useAction } from "../components/ui";
+import { ErrorBox, Field, PasswordInput, useAction } from "../components/ui";
 import { supabase } from "../supabase";
 
 // Sign in, create an account, or get a password reset email.
@@ -49,9 +49,7 @@ export default function SignIn() {
         </Field>
         {mode !== "reset" && (
           <Field label={mode === "sign-up" ? "Password (at least 8 characters)" : "Password"}>
-            <input
-              className="input"
-              type="password"
+            <PasswordInput
               autoComplete={mode === "sign-up" ? "new-password" : "current-password"}
               minLength={mode === "sign-up" ? 8 : undefined}
               required
@@ -96,7 +94,7 @@ export function SetNewPassword({ onDone }) {
     <form onSubmit={save} className="card mx-auto mt-12 max-w-sm space-y-3">
       <h2 className="font-medium">Choose a new password</h2>
       <Field label="New password (at least 8 characters)">
-        <input className="input" type="password" autoComplete="new-password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} />
+        <PasswordInput autoComplete="new-password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} />
       </Field>
       <ErrorBox error={error} />
       <button className="btn w-full" disabled={busy}>Save password</button>

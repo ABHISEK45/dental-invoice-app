@@ -19,6 +19,8 @@ function ClinicForm({ clinic, onSaved, readOnly }) {
         name: form.name,
         address: form.address || null,
         trn: form.trn || null,
+        phone: form.phone || null,
+        email: form.email || null,
         invoice_prefix: form.invoice_prefix,
         credit_note_prefix: form.credit_note_prefix,
       });
@@ -33,6 +35,8 @@ function ClinicForm({ clinic, onSaved, readOnly }) {
       <Field label="Clinic name"><input className="input" required value={form.name} onChange={set("name")} /></Field>
       <Field label="TRN"><input className="input" inputMode="numeric" pattern="\d{15}" value={form.trn || ""} onChange={set("trn")} /></Field>
       <Field label="Address" className="sm:col-span-2"><input className="input" value={form.address || ""} onChange={set("address")} /></Field>
+      <Field label="Phone (shown on invoices)"><input className="input" type="tel" value={form.phone || ""} onChange={set("phone")} /></Field>
+      <Field label="Email (shown on invoices)"><input className="input" type="email" value={form.email || ""} onChange={set("email")} /></Field>
       <Field label={`Invoice prefix (next: ${form.invoice_prefix}${String(clinic.next_invoice_number).padStart(5, "0")})`}>
         <input className="input" required value={form.invoice_prefix} onChange={set("invoice_prefix")} />
       </Field>
@@ -47,6 +51,37 @@ function ClinicForm({ clinic, onSaved, readOnly }) {
       )}
       </fieldset>
       <div className="sm:col-span-2"><ErrorBox error={error} /></div>
+    </form>
+  );
+}
+
+function YourName() {
+  const { name, email, reloadMe } = useSession();
+  const [value, setValue] = useState(name || "");
+  const [saved, setSaved] = useState(false);
+  const { busy, error, run } = useAction();
+  useEffect(() => setValue(name || ""), [name]);
+  const save = (e) => {
+    e.preventDefault();
+    setSaved(false);
+    run(async () => {
+      await api.patch("/me", { name: value || null });
+      await reloadMe();
+      setSaved(true);
+    });
+  };
+  return (
+    <form onSubmit={save} className="card space-y-3">
+      <h2 className="font-medium">Your name</h2>
+      <p className="text-sm text-slate-600">Shown in the app and in the doctor list on plans. You sign in as {email}.</p>
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Name" className="min-w-60 flex-1">
+          <input className="input" autoComplete="name" placeholder="e.g. Dr Sara Ahmed" value={value} onChange={(e) => setValue(e.target.value)} />
+        </Field>
+        <button className="btn" disabled={busy}>Save</button>
+        {saved && <span className="text-sm text-green-700">Saved</span>}
+      </div>
+      <ErrorBox error={error} />
     </form>
   );
 }
@@ -187,6 +222,7 @@ function Logo({ clinic, onChange, isOwner }) {
 
 export default function Settings() {
   const isOwner = useIsOwner();
+  const { name } = useSession();
   const clinic = useLoad(() => api.get(""));
   return (
     <Page title="Clinic">
@@ -198,7 +234,8 @@ export default function Settings() {
           </>
         )}
       </Loading>
-      <Staff />
+      <YourName />
+      <Staff key={name || ""} />
     </Page>
   );
 }

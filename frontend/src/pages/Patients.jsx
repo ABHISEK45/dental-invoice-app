@@ -76,10 +76,12 @@ function ImportPatients({ onDone }) {
   );
 }
 
+const SHOWN = 50;
+
 export default function Patients() {
   const [q, setQ] = useState("");
   const [panel, setPanel] = useState(null);
-  const patients = useLoad(() => api.get(`/patients?q=${encodeURIComponent(q)}`), [q]);
+  const patients = useLoad(() => api.get(`/patients?limit=${SHOWN}&q=${encodeURIComponent(q)}`), [q]);
 
   return (
     <Page
@@ -111,6 +113,9 @@ export default function Patients() {
             </table>
           ) : (
             <p className="text-sm text-slate-500">{q ? "No patients match." : "No patients yet."}</p>
+          )}
+          {patients.data?.length === SHOWN && (
+            <p className="mt-3 text-sm text-slate-500">Showing the first {SHOWN}. Search to find anyone else.</p>
           )}
         </Loading>
       </div>

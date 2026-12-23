@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import { ErrorBox, Field, Loading, Money, Page, useAction } from "../components/ui";
-import { formatAED, parseAED } from "../money";
+import { formatAED, parseAED, planTotals } from "../money";
+import { useSession } from "../session";
 import { useLoad } from "../useLoad";
 
 const emptyRow = () => ({ key: Math.random(), procedure_id: "", price: "", tooth_number: "", stage: "" });
@@ -20,6 +21,11 @@ export default function NewPlan() {
   }, [patientId]);
   const [rows, setRows] = useState([emptyRow()]);
   const [doctorId, setDoctorId] = useState("");
+  const { userId } = useSession();
+  // The person making the plan is usually its doctor.
+  useEffect(() => {
+    if (data.data?.doctors.some((d) => d.id === userId)) setDoctorId((current) => current || String(userId));
+  }, [data.data, userId]);
   const [discount, setDiscount] = useState("");
   const { busy, error, run } = useAction();
 
@@ -33,6 +39,12 @@ export default function NewPlan() {
       return next;
     }));
   const subtotal = rows.reduce((sum, r) => sum + (parseAED(r.price) || 0), 0);
+  const chosen = rows.filter((r) => byId[r.procedure_id] && parseAED(r.price) !== null);
+  const discountFils = discount ? parseAED(discount) : 0;
+  const preview = discountFils === null ? null : planTotals(
+    chosen.map((r) => ({ price: parseAED(r.price), vat_category: byId[r.procedure_id].vat_category })),
+    discountFils,
+  );
 
   const save = (e) => {
     e.preventDefault();
@@ -103,13 +115,25 @@ export default function NewPlan() {
               <Field label="Discount (AED, taken off before VAT)">
                 <input className="input text-right" inputMode="decimal" value={discount} onChange={(e) => setDiscount(e.target.value)} />
               </Field>
-              <div className="text-sm text-slate-600">
-                Subtotal before VAT and discount: <strong><Money fils={subtotal} /></strong>
-                <br />VAT and the final total are worked out when you save.
-              </div>
+              <dl className="grid grid-cols-2 gap-x-3 text-sm text-slate-600">
+                <dt>Subtotal</dt><dd className="text-right"><Money fils={subtotal} /></dd>
+                {preview ? (
+                  <>
+                    <dt>Discount</dt><dd className="text-right"><Money fils={-preview.discount} /></dd>
+                    <dt>VAT</dt><dd className="text-right"><Money fils={preview.vat} /></dd>
+                    <dt className="font-semibold text-slate-900">Total</dt>
+                    <dd className="text-right font-semibold text-slate-900"><Money fils={preview.total} /></dd>
+                  </>
+                ) : (
+                  <dd className="col-span-2 text-red-700">{discountFils === null ? "Enter the discount like 100.00" : "The discount can't be more than the subtotal."}</dd>
+                )}
+              </dl>
             </div>
             <ErrorBox error={error} />
-            <button className="btn" disabled={busy}>Create plan</button>
+            <div className="flex gap-2">
+              <button className="btn" disabled={busy}>Create plan</button>
+              <button type="button" className="btn-secondary" onClick={() => navigate(`/patients/${patientId}`)}>Cancel</button>
+            </div>
           </form>
         </Page>
       )}

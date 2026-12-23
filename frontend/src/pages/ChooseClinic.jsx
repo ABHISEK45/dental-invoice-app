@@ -4,7 +4,7 @@ import { ErrorBox, Field, useAction } from "../components/ui";
 
 // After sign-in: pick one of your clinics, or set up a new one.
 export default function ChooseClinic({ me, onChosen, onSignOut }) {
-  const [form, setForm] = useState({ name: "", address: "", trn: "" });
+  const [form, setForm] = useState({ owner_name: "", name: "", address: "", trn: "" });
   const { busy, error, run } = useAction();
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
 
@@ -18,6 +18,7 @@ export default function ChooseClinic({ me, onChosen, onSignOut }) {
     run(async () => {
       const clinic = await request("POST", "/clinics", {
         name: form.name,
+        owner_name: form.owner_name || null,
         address: form.address || null,
         trn: form.trn || null,
       });
@@ -48,6 +49,11 @@ export default function ChooseClinic({ me, onChosen, onSignOut }) {
         <p className="text-xs text-slate-500">
           Joining a clinic as staff? Ask the owner to add {me.email} under Clinic &gt; Doctors and staff, then reload.
         </p>
+        {!me.clinics.length && (
+          <Field label="Your name (shown on plans as the doctor)">
+            <input className="input" autoComplete="name" placeholder="e.g. Dr Sara Ahmed" value={form.owner_name} onChange={set("owner_name")} />
+          </Field>
+        )}
         <Field label="Clinic name"><input className="input" required value={form.name} onChange={set("name")} /></Field>
         <Field label="Address"><input className="input" value={form.address} onChange={set("address")} /></Field>
         <Field label="TRN (15 digits, needed before taking payments)">

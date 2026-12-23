@@ -22,6 +22,12 @@ function ProcedureRow({ procedure, onSaved, canEdit }) {
       onSaved();
     });
 
+  const cancel = () => {
+    setPrice(formatAED(procedure.default_price));
+    setCategory(procedure.vat_category);
+    setEditing(false);
+  };
+
   if (!editing) {
     return (
       <tr>
@@ -44,7 +50,7 @@ function ProcedureRow({ procedure, onSaved, canEdit }) {
       </td>
       <td className="space-x-2 text-right whitespace-nowrap">
         <button className="btn" disabled={busy} onClick={save}>Save</button>
-        <button className="btn-secondary" onClick={() => setEditing(false)}>Cancel</button>
+        <button className="btn-secondary" onClick={cancel}>Cancel</button>
       </td>
     </tr>
   );

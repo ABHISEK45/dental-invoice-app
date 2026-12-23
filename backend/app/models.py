@@ -60,6 +60,9 @@ class Clinic(TimestampMixin, Base):
         return self.logo_type is not None
     address: Mapped[str | None] = mapped_column(Text)
     trn: Mapped[str | None] = mapped_column(String(15))
+    # How patients reach the clinic; shown on invoices and credit notes.
+    phone: Mapped[str | None] = mapped_column(String(30))
+    email: Mapped[str | None] = mapped_column(String(254))
     currency: Mapped[str] = mapped_column(String(3), server_default="AED")
     invoice_prefix: Mapped[str] = mapped_column(String(20), server_default="INV-")
     next_invoice_number: Mapped[int] = mapped_column(Integer, server_default="1")
