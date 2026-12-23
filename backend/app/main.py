@@ -2,13 +2,14 @@ from fastapi import Depends, FastAPI
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.api import clinics, patients, procedures
+from app.api import clinics, patients, plans, procedures
 from app.db import get_db
 
 app = FastAPI(title="Dental Invoice App")
 app.include_router(clinics.router)
 app.include_router(procedures.router)
 app.include_router(patients.router)
+app.include_router(plans.router)
 
 
 @app.get("/health")
