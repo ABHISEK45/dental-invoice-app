@@ -1,0 +1,26 @@
+# Render Blueprint for the backend. Render > New > Blueprint > pick this repo.
+services:
+  - type: web
+    name: dental-invoice-api
+    runtime: docker
+    rootDir: backend
+    dockerContext: .
+    dockerfilePath: ./Dockerfile
+    region: singapore
+    plan: free
+    branch: main
+    healthCheckPath: /health
+    envVars:
+      # Supabase > Connect > Session pooler connection string, with the database password filled in.
+      - key: DATABASE_URL
+        sync: false
+      # Render makes a long random value, used to sign shared invoice links.
+      - key: SHARE_SECRET
+        generateValue: true
+      - key: SUPABASE_URL
+        value: https://flqapivvsokqwemjimjh.supabase.co
+      # The live app's address (change it here if Vercel gives a different one).
+      - key: CORS_ORIGINS
+        value: https://dental-invoice-app.vercel.app
+      - key: PUBLIC_API_URL
+        value: https://dental-invoice-api.onrender.com
