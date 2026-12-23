@@ -10,7 +10,7 @@ from app.reports import UAE, uae_today
 
 @pytest.fixture
 def clinic(client):
-    clinic = client.post("/clinics", json={"name": "Smile Dental"}).json()
+    clinic = client.post("/clinics", json={"name": "Smile Dental", "trn": "100000000000003", "address": "Dubai"}).json()
     base = f"/clinics/{clinic['id']}"
     implant = client.post(
         f"{base}/procedures", json={"name": "Implant", "default_price": 500000, "vat_category": "zero_rated"}

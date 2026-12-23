@@ -11,7 +11,7 @@ from app.main import app
 @pytest.fixture
 def plan(client):
     """The README example plan, accepted, with a deposit and 3 instalments."""
-    clinic = client.post("/clinics", json={"name": "Smile Dental"}).json()
+    clinic = client.post("/clinics", json={"name": "Smile Dental", "trn": "100000000000003", "address": "Dubai"}).json()
     base = f"/clinics/{clinic['id']}"
     patient = client.post(f"{base}/patients", json={"name": "Aisha Khan"}).json()
     implant = client.post(
@@ -151,7 +151,7 @@ def test_two_receptionists_at_once_get_different_numbers():
     from tests.conftest import OWNER, headers_for
 
     client = TestClient(app, headers=headers_for(OWNER))
-    clinic = client.post("/clinics", json={"name": "Race Clinic"}).json()
+    clinic = client.post("/clinics", json={"name": "Race Clinic", "trn": "100000000000003", "address": "Dubai"}).json()
     base = f"/clinics/{clinic['id']}"
     patient = client.post(f"{base}/patients", json={"name": "P"}).json()
     proc = client.post(

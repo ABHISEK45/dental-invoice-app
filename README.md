@@ -4,7 +4,7 @@ Treatment plans, payment plans and VAT invoices for dental clinics in the UAE.
 
 Most of a dental clinic's revenue comes from treatments that run over many visits: implants, aligners, braces, crowns and veneers. Patients pay a deposit and then instalments, and clinics often track these in spreadsheets or on WhatsApp, so payments get missed. This app turns a treatment plan into a payment schedule, creates a correct VAT invoice for every payment, and shows the clinic who still owes what.
 
-> Status: planning. Version 1 is not built yet.
+> Status: version 1 is built and tested, and not live yet. Run it with the steps in `backend/README.md` and `frontend/README.md`.
 
 ## Who it is for
 
@@ -19,7 +19,7 @@ Small and mid-size dental clinics in the UAE (1 to 5 dentists), especially ortho
 
 ## Version 1 features
 
-1. **Clinic setup**: name, logo, address, TRN (Tax Registration Number), doctors, and a price list of procedures.
+1. **Clinic setup**: name, logo, address, TRN (Tax Registration Number), doctors, and a price list of procedures. The TRN and address are needed before the first payment, because every tax invoice shows them.
 2. **Procedure VAT category**: each procedure is marked as zero-rated (0%) or standard-rated (5%). The clinic decides; the app never guesses.
 3. **Patients**: name, phone, email and visit history. No clinical notes or X-rays in version 1.
 4. **Patient import**: add existing patients from a CSV file, so nothing is typed twice.

@@ -6,11 +6,12 @@ import pytest
 from PIL import Image
 
 from app.schemas import MAX_FILS
+from tests.conftest import headers_for
 
 
 @pytest.fixture
 def setup(client):
-    clinic = client.post("/clinics", json={"name": "Edge Dental"}).json()
+    clinic = client.post("/clinics", json={"name": "Edge Dental", "trn": "100000000000003", "address": "Dubai"}).json()
     base = f"/clinics/{clinic['id']}"
     patient = client.post(f"{base}/patients", json={"name": "Ali", "phone": "+971 50 123 4567"}).json()
     cleaning = client.post(
@@ -119,3 +120,24 @@ def test_money_in_error_messages_is_shown_in_aed(client, setup):
         f"{setup['base']}/invoices/{invoice['id']}/credit-notes", json={"reason": "x", "amount": 501}
     )
     assert response.json()["detail"] == "Only AED 5.00 of this invoice is left to refund"
+
+
+def test_clinic_needs_trn_and_address_before_taking_payments(client, setup):
+    client.patch(setup["base"], json={"address": ""})
+    response = pay(client, setup, 100)
+    assert response.status_code == 409 and "TRN and address" in response.json()["detail"]
+    client.patch(setup["base"], json={"address": "Al Wasl Road, Dubai"})
+    assert pay(client, setup, 100).status_code == 201
+
+
+def test_payments_show_who_recorded_them(client, anonymous, setup):
+    base = setup["base"]
+    client.post(f"{base}/users", json={"email": "desk@example.com", "name": "Mariam", "role": "receptionist"})
+    pay(client, setup, 100)
+    anonymous.post(
+        f"{base}/payments",
+        json={"treatment_plan_id": setup["plan_id"], "amount": 200, "method": "card"},
+        headers=headers_for("desk@example.com"),
+    )
+    payments = client.get(f"{base}/payments", params={"patient_id": setup["patient"]["id"]}).json()
+    assert [(p["amount"], p["recorded_by"]) for p in payments] == [(100, "owner@example.com"), (200, "Mariam")]

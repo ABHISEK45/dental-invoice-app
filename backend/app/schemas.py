@@ -246,6 +246,7 @@ class PaymentOut(ORM):
     amount: int
     method: PaymentMethod
     received_at: datetime
+    recorded_by: str | None = Field(None, description="Name or email of the staff member who recorded it")
 
 
 class InvoiceLineOut(ORM):

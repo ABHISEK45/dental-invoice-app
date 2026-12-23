@@ -50,7 +50,7 @@ export default function ChooseClinic({ me, onChosen, onSignOut }) {
         </p>
         <Field label="Clinic name"><input className="input" required value={form.name} onChange={set("name")} /></Field>
         <Field label="Address"><input className="input" value={form.address} onChange={set("address")} /></Field>
-        <Field label="TRN (15 digits, if VAT registered)">
+        <Field label="TRN (15 digits, needed before taking payments)">
           <input className="input" inputMode="numeric" pattern="\d{15}" value={form.trn} onChange={set("trn")} />
         </Field>
         <ErrorBox error={error} />
