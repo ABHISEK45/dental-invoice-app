@@ -1,6 +1,6 @@
 """Request and response shapes. Money is always whole fils (1 AED = 100 fils)."""
 
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
@@ -182,6 +182,8 @@ class PlanOut(BaseModel):
     discount: int
     vat: int
     total: int
+    paid: int
+    balance: int
     items: list[PlanItemOut]
     instalments: list[InstalmentOut]
 
@@ -192,3 +194,79 @@ class ScheduleIn(BaseModel):
     instalments: int = Field(ge=0, le=120, description="Number of instalments after the deposit")
     first_due_date: date | None = None
     interval_months: int = Field(1, ge=1, le=12)
+
+
+# Payments, invoices and credit notes
+
+PaymentMethod = Literal["cash", "card", "bank_transfer"]
+
+
+class PaymentCreate(BaseModel):
+    treatment_plan_id: int
+    amount: int = Field(gt=0, description="Fils")
+    method: PaymentMethod
+    received_at: datetime | None = Field(None, description="Defaults to now")
+
+
+class PaymentOut(ORM):
+    id: int
+    clinic_id: int
+    patient_id: int
+    treatment_plan_id: int | None
+    amount: int
+    method: PaymentMethod
+    received_at: datetime
+
+
+class InvoiceLineOut(ORM):
+    description: str
+    amount: int
+    vat_rate: int
+    vat_amount: int
+
+
+class InvoiceOut(ORM):
+    id: int
+    clinic_id: int
+    patient_id: int
+    payment_id: int | None
+    invoice_number: str | None
+    type: str
+    status: str
+    issued_at: datetime | None
+    total_zero_rated: int
+    total_standard: int
+    vat_amount: int
+    total: int
+    lines: list[InvoiceLineOut] = []
+
+
+class PaymentResult(BaseModel):
+    payment: PaymentOut
+    invoice: InvoiceOut
+
+
+class CreditNoteCreate(BaseModel):
+    reason: str = Field(min_length=1, max_length=500)
+    amount: int | None = Field(None, gt=0, description="Fils to refund; defaults to all that is left")
+
+
+class CreditNoteOut(ORM):
+    id: int
+    clinic_id: int
+    invoice_id: int
+    invoice_number: str
+    credit_note_number: str
+    reason: str
+    issued_at: datetime
+    total_zero_rated: int
+    total_standard: int
+    vat_amount: int
+    total: int
+
+
+class PatientBalance(BaseModel):
+    patient_id: int
+    plans_total: int
+    paid: int
+    balance: int

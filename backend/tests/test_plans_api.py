@@ -141,10 +141,16 @@ def test_status_flow(client, setup):
     plan = create_readme_plan(client, setup)
     url = f"{setup['plans']}/{plan['id']}"
     assert client.post(f"{url}/status", json={"status": "completed"}).status_code == 409
-    for status in ("accepted", "in_progress", "completed"):
-        response = client.post(f"{url}/status", json={"status": status})
-        assert response.json()["status"] == status
+    assert client.post(f"{url}/status", json={"status": "accepted"}).json()["status"] == "accepted"
     assert client.patch(url, json={"discount": 0}).status_code == 409
+    assert client.post(f"{url}/status", json={"status": "in_progress"}).json()["status"] == "in_progress"
+    # Can't complete until it is paid in full.
+    assert client.post(f"{url}/status", json={"status": "completed"}).status_code == 409
+    client.post(
+        f"{setup['base']}/payments",
+        json={"treatment_plan_id": plan["id"], "amount": 605000, "method": "cash"},
+    )
+    assert client.post(f"{url}/status", json={"status": "completed"}).json()["status"] == "completed"
     schedule = {"deposit": 605000, "deposit_date": "2027-01-01", "instalments": 0}
     assert client.put(f"{url}/schedule", json=schedule).status_code == 409
 

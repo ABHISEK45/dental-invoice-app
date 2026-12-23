@@ -40,5 +40,16 @@ Open http://localhost:8000/docs for the full list. Until auth is added, the clin
 - `PUT .../{plan_id}/schedule`: deposit plus N equal instalments every `interval_months`. The last
   instalment is the remaining balance, so the schedule always adds up to the plan total. An instalment
   past its due date shows as `overdue`.
+- `POST /clinics/{id}/payments`: record a cash, card or bank transfer payment (partial payments are fine) on an
+  accepted plan. It issues a simplified tax invoice straight away, split into 0% and 5% parts by the README's
+  pro-rata rule, and marks instalments paid, earliest first.
+- `GET /clinics/{id}/payments`, `GET /clinics/{id}/invoices`, `GET .../invoices/{invoice_id}` (filter with `?patient_id=`).
+  Invoices can't be edited or deleted.
+- `POST .../invoices/{invoice_id}/credit-notes`: refund all or part of an invoice with a tax credit note that
+  references it. `GET /clinics/{id}/credit-notes`.
+- `GET /clinics/{id}/patients/{patient_id}/balance`: what the patient still owes on their plans.
+
+Invoice and credit note numbers (`INV-00001`, `CN-00001`) are taken inside a transaction that locks the clinic row,
+so they are sequential with no gaps or duplicates.
 
 Prices are whole fils: AED 5,000.00 is `500000`.
