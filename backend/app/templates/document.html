@@ -11,6 +11,7 @@
   h1 .ar { display: block; font-size: 16pt; }
   .clinic { text-align: right; }
   .clinic strong { font-size: 12pt; }
+  .logo { max-height: 22mm; max-width: 60mm; margin-bottom: 4px; }
   table.meta { margin: 14px 0; border-collapse: collapse; }
   table.meta td { padding: 2px 12px 2px 0; vertical-align: top; }
   .label { color: #555; }
@@ -30,6 +31,7 @@
 <header>
   <h1>{{ title_en }} <span class="ar">{{ title_ar }}</span></h1>
   <div class="clinic">
+    {% if logo %}<img class="logo" src="{{ logo }}" alt=""><br>{% endif %}
     <strong>{{ clinic.name }}</strong><br>
     {% if clinic.address %}{{ clinic.address }}<br>{% endif %}
     {% if clinic.trn %}<span class="label">TRN <span class="ar">رقم التسجيل الضريبي</span></span> {{ clinic.trn }}{% endif %}

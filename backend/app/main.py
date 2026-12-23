@@ -19,6 +19,7 @@ app.include_router(procedures.router)
 app.include_router(patients.router)
 app.include_router(plans.router)
 app.include_router(billing.router)
+app.include_router(billing.public)
 app.include_router(reports.router)
 
 

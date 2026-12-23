@@ -1,4 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException, Response
+from datetime import datetime, timezone
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -13,6 +16,9 @@ from app.billing import (
     split_payment,
     take_number,
 )
+from app import sharing
+from app.api.patients import phone_key
+from app.config import settings
 from app.db import get_db
 from app.pdf import credit_note_pdf, invoice_pdf
 from app.models import (
@@ -35,6 +41,7 @@ from app.schemas import (
     PaymentCreate,
     PaymentOut,
     PaymentResult,
+    ShareLink,
 )
 
 router = APIRouter(prefix="/clinics/{clinic_id}", tags=["billing"])
@@ -313,3 +320,70 @@ def patient_balance(
     total = sum(m.total for m in money)
     paid = sum(m.paid for m in money)
     return PatientBalance(patient_id=patient_id, plans_total=total, paid=paid, balance=total - paid)
+
+
+# Sharing by WhatsApp
+
+public = APIRouter(tags=["shared links"])
+
+
+def whatsapp_link(phone: str | None, text: str) -> str:
+    """A wa.me link that opens WhatsApp with the message ready to send."""
+    number = phone_key(phone)
+    return f"https://wa.me/{number or ''}?text={quote(text)}"
+
+
+@router.post("/{kind}/{doc_id}/share", response_model=ShareLink)
+def share_document(
+    kind: str,
+    doc_id: int,
+    request: Request,
+    clinic: Clinic = Depends(get_clinic),
+    db: Session = Depends(get_db),
+):
+    """Make a 30-day link to this invoice or credit note's PDF, and a WhatsApp message with it."""
+    if kind not in sharing.KINDS:
+        raise HTTPException(404, "Not found")
+    if not settings.share_secret:
+        raise HTTPException(503, "Sharing isn't set up: SHARE_SECRET is missing")
+    if kind == "invoices":
+        doc = get_in_clinic(db, Invoice, clinic, doc_id)
+        if doc.status == "draft":
+            raise HTTPException(409, "A draft can't be shared")
+        patient = db.get(Patient, doc.patient_id)
+        number, what = doc.invoice_number, "tax invoice"
+    else:
+        doc = get_in_clinic(db, CreditNote, clinic, doc_id)
+        patient = db.get(Patient, db.get(Invoice, doc.invoice_id).patient_id)
+        number, what = doc.credit_note_number, "tax credit note"
+
+    token, expires = sharing.make_token(kind, doc.id)
+    base = (settings.public_api_url or str(request.base_url)).rstrip("/")
+    url = f"{base}/shared/{kind}/{token}"
+    text = (
+        f"Hello {patient.name}, here is your {what} {number} from {clinic.name} "
+        f"for AED {doc.total / 100:,.2f}: {url}"
+    )
+    return ShareLink(
+        url=url,
+        whatsapp_url=whatsapp_link(patient.phone, text),
+        expires_at=datetime.fromtimestamp(expires, timezone.utc),
+    )
+
+
+@public.get("/shared/{kind}/{token}")
+def shared_pdf(kind: str, token: str, db: Session = Depends(get_db)):
+    """The PDF behind a shared link. No sign-in: the signed link is the permission."""
+    try:
+        doc_id = sharing.read_token(kind, token)
+    except sharing.InvalidLink:
+        raise HTTPException(404, "This link is invalid or has expired. Ask the clinic for a new one.")
+    if kind == "invoices":
+        invoice = db.get(Invoice, doc_id)
+        if invoice is None:
+            raise HTTPException(404, "Not found")
+        return pdf_response(invoice_pdf(db, invoice), invoice.invoice_number)
+    note = db.get(CreditNote, doc_id)
+    if note is None:
+        raise HTTPException(404, "Not found")
+    return pdf_response(credit_note_pdf(db, note), note.credit_note_number)

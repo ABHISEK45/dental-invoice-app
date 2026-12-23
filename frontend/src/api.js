@@ -90,3 +90,17 @@ export async function downloadFile(path, filename) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
+
+// Open WhatsApp with a message holding a 30-day link to the PDF.
+export async function shareOnWhatsApp(kind, id) {
+  const tab = window.open("", "_blank");
+  try {
+    const link = await api.post(`/${kind}/${id}/share`);
+    if (tab) tab.location.href = link.whatsapp_url;
+    else window.location.href = link.whatsapp_url;
+  } catch (error) {
+    if (tab) tab.document.body.textContent = `Couldn't share: ${error.message}`;
+  }
+}
+
+export const logoUrl = () => fetchFile("/logo");

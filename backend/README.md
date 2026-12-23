@@ -77,6 +77,11 @@ Open http://localhost:8000/docs for the full list.
   and overdue patients (money due before today that isn't paid yet), oldest first.
 - `GET /clinics/{id}/exports/accountant?month=2027-01`: Excel file with the month's VAT summary (0% and 5% supplies,
   VAT, invoices minus credit notes), every invoice and every credit note.
+- `PUT/DELETE/GET /clinics/{id}/logo`: the clinic logo (PNG or JPEG, up to 500 KB, owner only), shown on PDFs.
+- `POST /clinics/{id}/invoices/{invoice_id}/share` (or `credit-notes`): a 30-day link to the PDF and a
+  `wa.me` WhatsApp link with the message ready for the patient's number. `GET /shared/{kind}/{token}` serves the
+  PDF without sign-in; the link is signed with `SHARE_SECRET`, so it can't be changed to open another document.
+  Set `PUBLIC_API_URL` to the backend's public address so links point to the right place.
 
 Invoice and credit note numbers (`INV-00001`, `CN-00001`) are taken inside a transaction that locks the clinic row,
 so they are sequential with no gaps or duplicates.

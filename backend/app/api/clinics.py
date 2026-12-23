@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -143,3 +143,43 @@ def update_user(
     db.commit()
     db.refresh(user)
     return user_out(user)
+
+
+# Logo
+
+MAX_LOGO_BYTES = 500 * 1024
+# Only PNG and JPEG, recognised by their first bytes. (SVG is refused: it can
+# pull in other files when the PDF is made.)
+LOGO_SIGNATURES = {b"\x89PNG\r\n\x1a\n": "image/png", b"\xff\xd8\xff": "image/jpeg"}
+
+
+@router.put("/clinics/{clinic_id}/logo", response_model=ClinicOut, dependencies=[Depends(owner_only)])
+async def upload_logo(
+    file: UploadFile, clinic: Clinic = Depends(get_clinic), db: Session = Depends(get_db)
+):
+    """Upload the logo shown on invoices and credit notes (PNG or JPEG, 500 KB at most)."""
+    content = await file.read(MAX_LOGO_BYTES + 1)
+    if len(content) > MAX_LOGO_BYTES:
+        raise HTTPException(413, "The logo must be 500 KB or smaller")
+    kind = next((t for sig, t in LOGO_SIGNATURES.items() if content.startswith(sig)), None)
+    if kind is None:
+        raise HTTPException(422, "The logo must be a PNG or JPEG image")
+    clinic.logo, clinic.logo_type = content, kind
+    db.commit()
+    db.refresh(clinic)
+    return clinic
+
+
+@router.delete("/clinics/{clinic_id}/logo", response_model=ClinicOut, dependencies=[Depends(owner_only)])
+def delete_logo(clinic: Clinic = Depends(get_clinic), db: Session = Depends(get_db)):
+    clinic.logo, clinic.logo_type = None, None
+    db.commit()
+    db.refresh(clinic)
+    return clinic
+
+
+@router.get("/clinics/{clinic_id}/logo")
+def read_logo(clinic: Clinic = Depends(get_clinic)):
+    if not clinic.has_logo:
+        raise HTTPException(404, "This clinic has no logo")
+    return Response(clinic.logo, media_type=clinic.logo_type, headers={"Cache-Control": "no-store"})

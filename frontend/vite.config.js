@@ -22,6 +22,6 @@ export default defineConfig({
   ],
   server: {
     // In development, /api goes to the FastAPI backend, so no CORS setup is needed.
-    proxy: { "/api": { target: "http://localhost:8000", rewrite: (path) => path.replace(/^\/api/, "") } },
+    proxy: { "/api": { target: "http://localhost:8000", changeOrigin: true, rewrite: (path) => path.replace(/^\/api/, "") } },
   },
 });

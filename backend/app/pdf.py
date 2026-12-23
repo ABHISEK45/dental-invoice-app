@@ -5,6 +5,7 @@ issued. The Arabic headings need the Noto Sans Arabic font (Debian/Ubuntu
 package `fonts-noto-core`), which the Dockerfile installs.
 """
 
+import base64
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -35,9 +36,17 @@ def uae_date(moment: datetime) -> str:
     return moment.astimezone(UAE).strftime("%d %b %Y")
 
 
+def logo_data_uri(clinic) -> str | None:
+    """The logo inlined into the page, so making the PDF never fetches anything."""
+    if not getattr(clinic, "has_logo", False):
+        return None
+    return f"data:{clinic.logo_type};base64,{base64.b64encode(clinic.logo).decode()}"
+
+
 def render(context: dict) -> bytes:
     from weasyprint import HTML  # imported here so the API starts even without Pango
 
+    context.setdefault("logo", logo_data_uri(context.get("clinic")))
     html = templates.get_template("document.html").render(**context)
     return HTML(string=html).write_pdf()
 

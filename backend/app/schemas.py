@@ -21,7 +21,6 @@ class ClinicCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     address: str | None = None
     trn: str | None = Field(None, pattern=TRN_PATTERN)
-    logo_path: str | None = None
     invoice_prefix: str = Field("INV-", max_length=20)
     credit_note_prefix: str = Field("CN-", max_length=20)
 
@@ -30,7 +29,6 @@ class ClinicUpdate(BaseModel):
     name: str | None = Field(None, min_length=1, max_length=200)
     address: str | None = None
     trn: str | None = Field(None, pattern=TRN_PATTERN)
-    logo_path: str | None = None
     invoice_prefix: str | None = Field(None, max_length=20)
     credit_note_prefix: str | None = Field(None, max_length=20)
 
@@ -40,7 +38,7 @@ class ClinicOut(ORM):
     name: str
     address: str | None
     trn: str | None
-    logo_path: str | None
+    has_logo: bool = False
     currency: str
     invoice_prefix: str
     next_invoice_number: int
@@ -283,6 +281,12 @@ class CreditNoteOut(ORM):
     total_standard: int
     vat_amount: int
     total: int
+
+
+class ShareLink(BaseModel):
+    url: str
+    whatsapp_url: str
+    expires_at: datetime
 
 
 class PatientBalance(BaseModel):
