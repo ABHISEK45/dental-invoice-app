@@ -1,11 +1,19 @@
 from fastapi import Depends, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.api import billing, clinics, patients, plans, procedures
+from app.config import settings
 from app.db import get_db
 
 app = FastAPI(title="Dental Invoice App")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 app.include_router(clinics.router)
 app.include_router(procedures.router)
 app.include_router(patients.router)
