@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_clinic, get_in_clinic
+from app.api.deps import get_clinic, get_in_clinic, owner_only
 from app.billing import (
     Split,
     lock_clinic,
@@ -202,7 +202,12 @@ def read_invoice_pdf(
 # Credit notes
 
 
-@router.post("/invoices/{invoice_id}/credit-notes", response_model=CreditNoteOut, status_code=201)
+@router.post(
+    "/invoices/{invoice_id}/credit-notes",
+    response_model=CreditNoteOut,
+    status_code=201,
+    dependencies=[Depends(owner_only)],
+)
 def issue_credit_note(
     invoice_id: int,
     data: CreditNoteCreate,

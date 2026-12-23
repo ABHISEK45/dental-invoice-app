@@ -14,8 +14,12 @@ npm test        # money formatting tests
 npm run build   # production build in dist/
 ```
 
-On first open, create the clinic. Until sign-in is added, the clinic number is kept in the browser;
-to open the same clinic on another device, enter the number shown on the Clinic screen.
+Copy `.env.example` to `.env` and fill in the Supabase project URL and publishable (anon) key.
+
+Sign-in uses Supabase Auth (email and password). After signing in, a new person sets up their clinic and
+becomes its owner. The owner adds doctors and staff by email under Clinic; they then create an account
+with that same email and see the clinic. Owners alone can change clinic details, staff, the price list,
+issue refunds and download the accountant export.
 
 ## Screens
 
@@ -28,5 +32,5 @@ to open the same clinic on another device, enter the number shown on the Clinic 
 
 ## Deploying
 
-Set `VITE_API_URL` to the backend's address when building (Vercel: Project settings > Environment variables),
+Set `VITE_API_URL`, `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` when building (Vercel: Project settings > Environment variables),
 and add the frontend's address to the backend's `CORS_ORIGINS`.

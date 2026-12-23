@@ -34,7 +34,7 @@ def test_doctors_and_staff(client, clinic):
     assert client.post(url, json=doctor).status_code == 409
     assert client.post(url, json={**doctor, "email": "x@example.com", "role": "admin"}).status_code == 422
     users = client.get(url).json()
-    assert [(u["email"], u["role"]) for u in users] == [("dr.sara@example.com", "doctor")]
+    assert [(u["email"], u["role"]) for u in users] == [("owner@example.com", "owner"), ("dr.sara@example.com", "doctor")]
 
 
 def test_procedure_price_list(client, clinic):

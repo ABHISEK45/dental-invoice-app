@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { api, pdfUrl } from "../api";
+import { api, openPdf } from "../api";
 import { Badge, Loading, Money, Page } from "../components/ui";
 import { useLoad } from "../useLoad";
 
@@ -33,7 +33,7 @@ export default function Invoices() {
                         <td className="text-right"><Money fils={inv.total_standard} prefix={false} /></td>
                         <td className="text-right"><Money fils={inv.vat_amount} prefix={false} /></td>
                         <td className="text-right"><Money fils={inv.total} prefix={false} /></td>
-                        <td className="text-right"><a className="link" href={pdfUrl("invoices", inv.id)} target="_blank" rel="noreferrer">PDF</a></td>
+                        <td className="text-right"><button className="link" onClick={() => openPdf("invoices", inv.id)}>PDF</button></td>
                       </tr>
                     ))}
                   </tbody>
@@ -56,7 +56,7 @@ export default function Invoices() {
                         <td>{cn.reason}</td>
                         <td className="text-right"><Money fils={cn.vat_amount} prefix={false} /></td>
                         <td className="text-right"><Money fils={cn.total} prefix={false} /></td>
-                        <td className="text-right"><a className="link" href={pdfUrl("credit-notes", cn.id)} target="_blank" rel="noreferrer">PDF</a></td>
+                        <td className="text-right"><button className="link" onClick={() => openPdf("credit-notes", cn.id)}>PDF</button></td>
                       </tr>
                     ))}
                   </tbody>

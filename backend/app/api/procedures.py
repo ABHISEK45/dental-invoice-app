@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import apply_update, get_clinic, get_in_clinic
+from app.api.deps import apply_update, get_clinic, get_in_clinic, owner_only
 from app.db import get_db
 from app.models import Clinic, Procedure
 from app.schemas import ProcedureCreate, ProcedureOut, ProcedureUpdate
@@ -16,7 +16,7 @@ def list_procedures(clinic: Clinic = Depends(get_clinic), db: Session = Depends(
     return db.scalars(query).all()
 
 
-@router.post("", response_model=ProcedureOut, status_code=201)
+@router.post("", response_model=ProcedureOut, status_code=201, dependencies=[Depends(owner_only)])
 def create_procedure(
     data: ProcedureCreate, clinic: Clinic = Depends(get_clinic), db: Session = Depends(get_db)
 ):
@@ -34,7 +34,7 @@ def read_procedure(
     return get_in_clinic(db, Procedure, clinic, procedure_id)
 
 
-@router.patch("/{procedure_id}", response_model=ProcedureOut)
+@router.patch("/{procedure_id}", response_model=ProcedureOut, dependencies=[Depends(owner_only)])
 def update_procedure(
     procedure_id: int,
     data: ProcedureUpdate,

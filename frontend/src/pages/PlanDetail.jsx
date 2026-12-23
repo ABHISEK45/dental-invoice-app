@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api, pdfUrl } from "../api";
+import { api, openPdf } from "../api";
 import { Badge, ErrorBox, Field, Loading, Money, Page, useAction } from "../components/ui";
 import { formatAED, parseAED } from "../money";
+import { useIsOwner } from "../session";
 import { useLoad } from "../useLoad";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -155,6 +156,7 @@ function CreditNoteForm({ invoice, left, onDone }) {
 }
 
 function PlanInvoices({ invoices, creditNotes, onChange }) {
+  const isOwner = useIsOwner();
   const [crediting, setCrediting] = useState(null);
   if (!invoices.length) return null;
   const creditedFor = (id) => creditNotes.filter((c) => c.invoice_id === id).reduce((s, c) => s + c.total, 0);
@@ -174,7 +176,7 @@ function PlanInvoices({ invoices, creditNotes, onChange }) {
                   {notes.map((cn) => (
                     <div key={cn.id} className="text-xs text-slate-600">
                       {cn.credit_note_number}: −<Money fils={cn.total} prefix={false} /> ({cn.reason}){" "}
-                      <a className="link" href={pdfUrl("credit-notes", cn.id)} target="_blank" rel="noreferrer">PDF</a>
+                      <button className="link" onClick={() => openPdf("credit-notes", cn.id)}>PDF</button>
                     </div>
                   ))}
                   {crediting === inv.id && <CreditNoteForm invoice={inv} left={left} onDone={() => { setCrediting(null); onChange(); }} />}
@@ -185,8 +187,8 @@ function PlanInvoices({ invoices, creditNotes, onChange }) {
                 <td className="text-right"><Money fils={inv.vat_amount} prefix={false} /></td>
                 <td className="text-right"><Money fils={inv.total} /></td>
                 <td className="space-x-3 text-right whitespace-nowrap">
-                  <a className="link" href={pdfUrl("invoices", inv.id)} target="_blank" rel="noreferrer">PDF</a>
-                  {left > 0 && (
+                  <button className="link" onClick={() => openPdf("invoices", inv.id)}>PDF</button>
+                  {isOwner && left > 0 && (
                     <button className="link text-red-700" onClick={() => setCrediting(crediting === inv.id ? null : inv.id)}>Refund</button>
                   )}
                 </td>
@@ -259,7 +261,7 @@ export default function PlanDetail() {
           {justIssued && (
             <div className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-900">
               Payment recorded. Invoice {justIssued.invoice_number} issued.{" "}
-              <a className="link" href={pdfUrl("invoices", justIssued.id)} target="_blank" rel="noreferrer">Open PDF</a>
+              <button className="link" onClick={() => openPdf("invoices", justIssued.id)}>Open PDF</button>
             </div>
           )}
           {["accepted", "in_progress"].includes(d.plan.status) && d.plan.balance > 0 && (
