@@ -5,7 +5,7 @@ import pytest
 
 @pytest.fixture
 def setup(client):
-    clinic = client.post("/clinics", json={"name": "Smile Dental"}).json()
+    clinic = client.post("/clinics", json={"name": "Smile Dental", "trn": "100000000000003", "address": "Dubai"}).json()
     base = f"/clinics/{clinic['id']}"
     patient = client.post(f"{base}/patients", json={"name": "Aisha Khan"}).json()
     doctor = client.post(f"{base}/users", json={"email": "sara@example.com", "role": "doctor"}).json()

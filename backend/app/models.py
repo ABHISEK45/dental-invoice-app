@@ -179,6 +179,8 @@ class Payment(TimestampMixin, Base):
     amount: Mapped[int] = mapped_column(BigInteger)  # fils
     method: Mapped[str] = mapped_column(String(20))
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Who recorded it, so the clinic can tell who took the cash.
+    recorded_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
 
 
 class Invoice(TimestampMixin, Base):

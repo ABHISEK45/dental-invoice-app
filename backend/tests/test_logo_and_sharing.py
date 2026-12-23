@@ -23,7 +23,7 @@ def tiny_png() -> bytes:
 @pytest.fixture
 def setup(client, monkeypatch):
     monkeypatch.setattr(settings, "share_secret", "test-secret")
-    clinic = client.post("/clinics", json={"name": "Smile Dental"}).json()
+    clinic = client.post("/clinics", json={"name": "Smile Dental", "trn": "100000000000003", "address": "Dubai"}).json()
     base = f"/clinics/{clinic['id']}"
     patient = client.post(f"{base}/patients", json={"name": "Aisha Khan", "phone": "050 123 4567"}).json()
     proc = client.post(

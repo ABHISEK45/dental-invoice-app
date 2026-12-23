@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_clinic, get_in_clinic, owner_only
+from app.api.deps import get_clinic, get_in_clinic, get_member, owner_only
 from app.billing import (
     Split,
     lock_clinic,
@@ -31,6 +31,7 @@ from app.models import (
     PlanItem,
     Procedure,
     TreatmentPlan,
+    User,
 )
 from app.schemas import (
     CreditNoteCreate,
@@ -75,12 +76,26 @@ def line_description(db: Session, plan: TreatmentPlan, vat_category: str) -> str
 # Payments
 
 
+def payment_out(payment: Payment, user: User | None) -> PaymentOut:
+    out = PaymentOut.model_validate(payment)
+    out.recorded_by = (user.name or user.email) if user else None
+    return out
+
+
 @router.post("/payments", response_model=PaymentResult, status_code=201)
 def record_payment(
-    data: PaymentCreate, clinic: Clinic = Depends(get_clinic), db: Session = Depends(get_db)
+    data: PaymentCreate,
+    clinic: Clinic = Depends(get_clinic),
+    member: User = Depends(get_member),
+    db: Session = Depends(get_db),
 ):
     """Record a payment and issue its tax invoice in one step."""
     clinic = lock_clinic(db, clinic.id)
+    if not (clinic.trn and (clinic.address or "").strip()):
+        # A tax invoice must show the clinic's TRN and address (UAE VAT rules).
+        raise HTTPException(
+            409, "Add the clinic's TRN and address in Clinic settings before taking payments"
+        )
     plan = get_in_clinic(db, TreatmentPlan, clinic, data.treatment_plan_id)
     if plan.status not in ("accepted", "in_progress"):
         raise HTTPException(409, f"Payments can't be taken on a {plan.status} plan; accept it first")
@@ -109,6 +124,7 @@ def record_payment(
         amount=data.amount,
         method=data.method,
         received_at=data.received_at or now(),
+        recorded_by_id=member.id,
     )
     db.add(payment)
     db.flush()
@@ -155,7 +171,7 @@ def record_payment(
         plan.status = "in_progress"
     refresh_instalments(db, plan, money.paid + data.amount)
     db.commit()
-    return PaymentResult(payment=PaymentOut.model_validate(payment), invoice=invoice_out(db, invoice))
+    return PaymentResult(payment=payment_out(payment, member), invoice=invoice_out(db, invoice))
 
 
 @router.get("/payments", response_model=list[PaymentOut])
@@ -164,10 +180,15 @@ def list_payments(
     clinic: Clinic = Depends(get_clinic),
     db: Session = Depends(get_db),
 ):
-    query = select(Payment).where(Payment.clinic_id == clinic.id)
+    query = (
+        select(Payment, User)
+        .outerjoin(User, User.id == Payment.recorded_by_id)
+        .where(Payment.clinic_id == clinic.id)
+    )
     if patient_id is not None:
         query = query.where(Payment.patient_id == patient_id)
-    return db.scalars(query.order_by(Payment.received_at, Payment.id)).all()
+    rows = db.execute(query.order_by(Payment.received_at, Payment.id)).all()
+    return [payment_out(payment, user) for payment, user in rows]
 
 
 # Invoices (read only: an issued invoice is never edited or deleted)

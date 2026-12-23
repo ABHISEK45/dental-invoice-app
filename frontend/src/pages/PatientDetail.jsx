@@ -26,17 +26,20 @@ function PatientForm({ patient, onSaved }) {
   );
 }
 
+const METHODS = { cash: "Cash", card: "Card", bank_transfer: "Bank transfer" };
+
 export default function PatientDetail() {
   const { patientId } = useParams();
   const data = useLoad(async () => {
-    const [patient, balance, plans, invoices, creditNotes] = await Promise.all([
+    const [patient, balance, plans, invoices, creditNotes, payments] = await Promise.all([
       api.get(`/patients/${patientId}`),
       api.get(`/patients/${patientId}/balance`),
       api.get(`/treatment-plans?patient_id=${patientId}`),
       api.get(`/invoices?patient_id=${patientId}`),
       api.get(`/credit-notes?patient_id=${patientId}`),
+      api.get(`/payments?patient_id=${patientId}`),
     ]);
-    return { patient, balance, plans, invoices, creditNotes };
+    return { patient, balance, plans, invoices, creditNotes, payments };
   }, [patientId]);
 
   return (
@@ -73,6 +76,28 @@ export default function PatientDetail() {
               </table>
             ) : (
               <p className="text-sm text-slate-500">No treatment plans yet.</p>
+            )}
+          </div>
+
+          <div className="card overflow-x-auto">
+            <h2 className="mb-2 font-medium">Payments</h2>
+            {data.data.payments.length ? (
+              <table className="table">
+                <thead><tr><th>Date</th><th>Method</th><th>Plan</th><th>Recorded by</th><th className="text-right">Amount</th></tr></thead>
+                <tbody>
+                  {[...data.data.payments].reverse().map((p) => (
+                    <tr key={p.id}>
+                      <td>{new Date(p.received_at).toLocaleDateString("en-GB")}</td>
+                      <td>{METHODS[p.method] || p.method}</td>
+                      <td>{p.treatment_plan_id && <Link className="link" to={`/plans/${p.treatment_plan_id}`}>Plan {p.treatment_plan_id}</Link>}</td>
+                      <td className="text-xs text-slate-600">{p.recorded_by}</td>
+                      <td className="text-right"><Money fils={p.amount} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p className="text-sm text-slate-500">No payments yet.</p>
             )}
           </div>
 
