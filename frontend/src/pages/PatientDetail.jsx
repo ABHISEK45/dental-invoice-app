@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api, openPdf } from "../api";
+import { api, openPdf, shareOnWhatsApp } from "../api";
 import { Badge, ErrorBox, Field, Loading, Money, Page, useAction } from "../components/ui";
 import { useLoad } from "../useLoad";
 
@@ -89,7 +89,8 @@ export default function PatientDetail() {
                       <td><Badge status={inv.status} /></td>
                       <td className="text-right"><Money fils={inv.vat_amount} prefix={false} /></td>
                       <td className="text-right"><Money fils={inv.total} /></td>
-                      <td className="text-right"><button className="link" onClick={() => openPdf("invoices", inv.id)}>PDF</button></td>
+                      <td className="text-right"><button className="link" onClick={() => openPdf("invoices", inv.id)}>PDF</button>{" "}
+                  <button className="link" onClick={() => shareOnWhatsApp("invoices", inv.id)}>WhatsApp</button></td>
                     </tr>
                   ))}
                   {data.data.creditNotes.map((cn) => (

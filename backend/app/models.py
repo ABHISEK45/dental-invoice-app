@@ -15,6 +15,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -50,7 +51,13 @@ class Clinic(TimestampMixin, Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(200))
-    logo_path: Mapped[str | None] = mapped_column(String(500))
+    # The logo is small (500 KB at most), so it lives in the database: no file storage to run.
+    logo: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    logo_type: Mapped[str | None] = mapped_column(String(20))
+
+    @property
+    def has_logo(self) -> bool:
+        return self.logo_type is not None
     address: Mapped[str | None] = mapped_column(Text)
     trn: Mapped[str | None] = mapped_column(String(15))
     currency: Mapped[str] = mapped_column(String(3), server_default="AED")

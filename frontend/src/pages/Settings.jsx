@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "../api";
+import { api, logoUrl, request, clinic as clinicPath } from "../api";
 import { ErrorBox, Field, Loading, Page, useAction } from "../components/ui";
 import { useIsOwner, useSession } from "../session";
 import { useLoad } from "../useLoad";
@@ -139,12 +139,65 @@ function Staff() {
   );
 }
 
+function Logo({ clinic, onChange, isOwner }) {
+  const [src, setSrc] = useState(null);
+  const { busy, error, run } = useAction();
+  useEffect(() => {
+    let url;
+    if (clinic.has_logo) logoUrl().then((u) => setSrc((url = u))).catch(() => setSrc(null));
+    else setSrc(null);
+    return () => url && URL.revokeObjectURL(url);
+  }, [clinic.has_logo, clinic]);
+
+  const upload = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    run(async () => {
+      const body = new FormData();
+      body.append("file", file);
+      await request("PUT", clinicPath("/logo"), body);
+      e.target.value = "";
+      onChange();
+    });
+  };
+  const remove = () =>
+    run(async () => {
+      await request("DELETE", clinicPath("/logo"));
+      onChange();
+    });
+
+  return (
+    <div className="card space-y-3">
+      <h2 className="font-medium">Logo</h2>
+      <p className="text-sm text-slate-600">Shown at the top of invoices and credit notes. PNG or JPEG, up to 500 KB.</p>
+      {src ? <img src={src} alt="Clinic logo" className="max-h-20 max-w-60" /> : <p className="text-sm text-slate-500">No logo yet.</p>}
+      {isOwner && (
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="btn-secondary cursor-pointer">
+            {src ? "Change logo" : "Upload logo"}
+            <input type="file" accept="image/png,image/jpeg" className="hidden" onChange={upload} disabled={busy} />
+          </label>
+          {src && <button className="btn-danger" disabled={busy} onClick={remove}>Remove</button>}
+        </div>
+      )}
+      <ErrorBox error={error} />
+    </div>
+  );
+}
+
 export default function Settings() {
   const isOwner = useIsOwner();
   const clinic = useLoad(() => api.get(""));
   return (
     <Page title="Clinic">
-      <Loading {...clinic}>{clinic.data && <ClinicForm clinic={clinic.data} onSaved={clinic.reload} readOnly={!isOwner} />}</Loading>
+      <Loading {...clinic}>
+        {clinic.data && (
+          <>
+            <ClinicForm clinic={clinic.data} onSaved={clinic.reload} readOnly={!isOwner} />
+            <Logo clinic={clinic.data} onChange={clinic.reload} isOwner={isOwner} />
+          </>
+        )}
+      </Loading>
       <Staff />
     </Page>
   );
