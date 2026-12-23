@@ -1,4 +1,4 @@
-import { Component, StrictMode, useCallback, useEffect, useState } from "react";
+import { Component, StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { clearClinicId, getClinicId, request } from "./api";
@@ -14,7 +14,7 @@ import PlanDetail from "./pages/PlanDetail";
 import Procedures from "./pages/Procedures";
 import Settings from "./pages/Settings";
 import SignIn, { SetNewPassword } from "./pages/SignIn";
-import { SessionContext } from "./session";
+import { initials, SessionContext } from "./session";
 import { supabase, supabaseConfigured } from "./supabase";
 const NAV = [
   ["/dashboard", "Dashboard"],
@@ -24,7 +24,60 @@ const NAV = [
   ["/settings", "Clinic"],
 ];
 
-function Layout({ clinicName, email, onSwitch, onSignOut, children }) {
+function AccountMenu({ name, email, canSwitch, isOwner, onSwitch, onSignOut }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => {
+      if (e.type === "keydown" ? e.key === "Escape" : !ref.current?.contains(e.target)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+  const pick = (action) => () => {
+    setOpen(false);
+    action();
+  };
+  return (
+    <div className="relative ml-auto" ref={ref}>
+      <button
+        className="flex h-9 w-9 items-center justify-center rounded-full bg-teal-700 text-sm font-semibold text-white hover:bg-teal-800"
+        aria-label="Account menu"
+        aria-expanded={open}
+        title={name || email}
+        onClick={() => setOpen((o) => !o)}
+      >
+        {initials(name, email)}
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 z-10 mt-2 w-60 rounded-md border border-slate-200 bg-white py-1 text-sm shadow-lg">
+          <div className="border-b border-slate-100 px-3 py-2">
+            {name && <div className="font-medium text-slate-900">{name}</div>}
+            <div className="truncate text-xs text-slate-500">{email}</div>
+          </div>
+          <NavLink role="menuitem" to="/settings" className="block px-3 py-2 hover:bg-slate-50" onClick={() => setOpen(false)}>
+            Your name and clinic
+          </NavLink>
+          {(canSwitch || isOwner) && (
+            <button role="menuitem" className="block w-full px-3 py-2 text-left hover:bg-slate-50" onClick={pick(onSwitch)}>
+              {canSwitch ? "Switch clinic" : "Add another clinic"}
+            </button>
+          )}
+          <button role="menuitem" className="block w-full px-3 py-2 text-left text-red-700 hover:bg-slate-50" onClick={pick(onSignOut)}>
+            Sign out
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Layout({ clinicName, menu, children }) {
   return (
     <div className="min-h-screen">
       <header className="border-b border-slate-200 bg-white">
@@ -41,11 +94,7 @@ function Layout({ clinicName, email, onSwitch, onSignOut, children }) {
               </NavLink>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-3 text-xs text-slate-500">
-            <span className="hidden sm:inline">{email}</span>
-            <button className="link" onClick={onSwitch}>Switch clinic</button>
-            <button className="link" onClick={onSignOut}>Sign out</button>
-          </div>
+          <AccountMenu {...menu} />
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-4 py-6">{children}</main>
@@ -120,10 +169,26 @@ function App() {
     );
   }
 
-  const value = { email: me.email, userId: membership.user_id, role: membership.role, clinicName: membership.clinic_name, memberships: me.clinics };
+  const value = {
+    email: me.email,
+    name: membership.name,
+    userId: membership.user_id,
+    role: membership.role,
+    clinicName: membership.clinic_name,
+    memberships: me.clinics,
+    reloadMe: loadMe,
+  };
+  const menu = {
+    name: membership.name,
+    email: me.email,
+    canSwitch: me.clinics.length > 1,
+    isOwner: membership.role === "owner",
+    onSwitch: switchClinic,
+    onSignOut: signOut,
+  };
   return (
     <SessionContext.Provider value={value}>
-      <Layout clinicName={membership.clinic_name} email={me.email} onSwitch={switchClinic} onSignOut={signOut}>
+      <Layout clinicName={membership.clinic_name} menu={menu}>
         <Routes>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<Dashboard />} />

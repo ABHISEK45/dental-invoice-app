@@ -57,6 +57,10 @@ class ClinicCreate(In):
     name: str = Field(min_length=1, max_length=200)
     address: str | None = Field(None, max_length=500)
     trn: str | None = Field(None, pattern=TRN_PATTERN)
+    phone: str | None = Field(None, max_length=30)
+    email: str | None = Field(None, max_length=254)
+    # The person setting the clinic up; shown in the app and on the doctor list.
+    owner_name: str | None = Field(None, max_length=200, exclude=True)
     invoice_prefix: Prefix = "INV-"
     credit_note_prefix: Prefix = "CN-"
 
@@ -65,6 +69,8 @@ class ClinicUpdate(In):
     name: str | None = Field(None, min_length=1, max_length=200)
     address: str | None = Field(None, max_length=500)
     trn: str | None = Field(None, pattern=TRN_PATTERN)
+    phone: str | None = Field(None, max_length=30)
+    email: str | None = Field(None, max_length=254)
     invoice_prefix: Prefix | None = None
     credit_note_prefix: Prefix | None = None
 
@@ -74,6 +80,8 @@ class ClinicOut(ORM):
     name: str
     address: str | None
     trn: str | None
+    phone: str | None
+    email: str | None
     has_logo: bool = False
     currency: str
     invoice_prefix: str
@@ -112,6 +120,11 @@ class Membership(BaseModel):
     clinic_name: str
     role: Role
     user_id: int
+    name: str | None = None  # the person's own name at this clinic
+
+
+class MyNameUpdate(In):
+    name: str | None = Field(None, max_length=200)
 
 
 class MeOut(BaseModel):

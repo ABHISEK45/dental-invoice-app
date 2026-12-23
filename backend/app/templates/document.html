@@ -15,10 +15,13 @@
   table.meta { margin: 14px 0; border-collapse: collapse; }
   table.meta td { padding: 2px 12px 2px 0; vertical-align: top; }
   .label { color: #555; }
-  .label .ar { margin-left: 6px; }
+  /* Arabic labels sit on their own line under the English, so the two never run together. */
+  .label .ar, table.totals td .ar, footer .ar, .clinic .ar { display: block; }
+  .ltr { direction: ltr; unicode-bidi: embed; }
   table.lines { width: 100%; border-collapse: collapse; margin-top: 8px; }
   table.lines th { text-align: left; border-bottom: 1px solid #222; padding: 6px 4px; font-size: 9pt; }
   table.lines th .ar { display: block; font-weight: normal; }
+  table.lines th.num { text-align: right; }
   table.lines td { border-bottom: 1px solid #ddd; padding: 6px 4px; vertical-align: top; }
   .num { text-align: right; white-space: nowrap; }
   table.totals { margin-left: auto; margin-top: 12px; border-collapse: collapse; min-width: 55%; }
@@ -34,7 +37,8 @@
     {% if logo %}<img class="logo" src="{{ logo }}" alt=""><br>{% endif %}
     <strong>{{ issued.clinic_name }}</strong><br>
     {% if issued.clinic_address %}{{ issued.clinic_address }}<br>{% endif %}
-    {% if issued.clinic_trn %}<span class="label">TRN <span class="ar">رقم التسجيل الضريبي</span></span> {{ issued.clinic_trn }}{% endif %}
+    {% if contact %}{{ contact }}<br>{% endif %}
+    {% if issued.clinic_trn %}<span class="label">TRN:</span> {{ issued.clinic_trn }}<span class="ar label">رقم التسجيل الضريبي</span>{% endif %}
   </div>
 </header>
 
@@ -75,8 +79,8 @@
 </table>
 
 <table class="totals">
-  <tr><td>Total at 0% <span class="ar">الإجمالي بنسبة 0%</span></td><td class="num">AED {{ totals.zero_rated }}</td></tr>
-  <tr><td>Total at 5% before VAT <span class="ar">الإجمالي بنسبة 5% قبل الضريبة</span></td><td class="num">AED {{ totals.standard }}</td></tr>
+  <tr><td>Total at 0% <span class="ar">الإجمالي بنسبة <span class="ltr">0%</span></span></td><td class="num">AED {{ totals.zero_rated }}</td></tr>
+  <tr><td>Total at 5% before VAT <span class="ar">الإجمالي بنسبة <span class="ltr">5%</span> قبل الضريبة</span></td><td class="num">AED {{ totals.standard }}</td></tr>
   <tr><td>VAT <span class="ar">ضريبة القيمة المضافة</span></td><td class="num">AED {{ totals.vat }}</td></tr>
   <tr class="grand"><td>{{ grand_label_en }} <span class="ar">{{ grand_label_ar }}</span></td><td class="num">AED {{ totals.total }}</td></tr>
 </table>

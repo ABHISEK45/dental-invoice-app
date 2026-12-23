@@ -114,7 +114,7 @@ export default function PatientDetail() {
                       <td><Badge status={inv.status} /></td>
                       <td className="text-right"><Money fils={inv.vat_amount} prefix={false} /></td>
                       <td className="text-right"><Money fils={inv.total} /></td>
-                      <td className="text-right"><button className="link" onClick={() => openPdf("invoices", inv.id)}>PDF</button>{" "}
+                      <td className="text-right"><button className="link" onClick={() => openPdf("invoices", inv.id, inv.invoice_number)}>PDF</button>{" "}
                   <button className="link" onClick={() => shareOnWhatsApp("invoices", inv.id)}>WhatsApp</button></td>
                     </tr>
                   ))}
@@ -125,7 +125,7 @@ export default function PatientDetail() {
                       <td className="text-xs text-slate-600">{cn.reason}</td>
                       <td className="text-right"><Money fils={-cn.vat_amount} prefix={false} /></td>
                       <td className="text-right"><Money fils={-cn.total} /></td>
-                      <td className="text-right"><button className="link" onClick={() => openPdf("credit-notes", cn.id)}>PDF</button></td>
+                      <td className="text-right"><button className="link" onClick={() => openPdf("credit-notes", cn.id, cn.credit_note_number)}>PDF</button></td>
                     </tr>
                   ))}
                 </tbody>

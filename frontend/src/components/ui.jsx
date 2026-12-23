@@ -18,9 +18,10 @@ export function ErrorBox({ error }) {
   return <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</div>;
 }
 
-export function Loading({ loading, error, children }) {
+export function Loading({ loading, error, data, children }) {
   if (error) return <ErrorBox error={error} />;
-  if (loading) return <p className="text-sm text-slate-500">Loading…</p>;
+  // A reload (after saving) keeps the page on screen instead of blanking it.
+  if (loading && data == null) return <p className="text-sm text-slate-500">Loading…</p>;
   return children;
 }
 
@@ -32,6 +33,25 @@ export function Field({ label, children, className = "" }) {
     <div className={className}>
       <label className="label" htmlFor={id}>{label}</label>
       {cloneElement(children, { id })}
+    </div>
+  );
+}
+
+// A password box with a button to show or hide what was typed.
+export function PasswordInput({ id, ...props }) {
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="relative">
+      <input id={id} className="input pr-16" type={shown ? "text" : "password"} {...props} />
+      <button
+        type="button"
+        className="absolute inset-y-0 right-0 px-3 text-sm text-teal-700 hover:text-teal-900"
+        aria-label={shown ? "Hide password" : "Show password"}
+        aria-pressed={shown}
+        onClick={() => setShown((s) => !s)}
+      >
+        {shown ? "Hide" : "Show"}
+      </button>
     </div>
   );
 }

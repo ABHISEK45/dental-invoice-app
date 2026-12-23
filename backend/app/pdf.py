@@ -44,6 +44,12 @@ def logo_data_uri(clinic) -> str | None:
     return f"data:{clinic.logo_type};base64,{base64.b64encode(clinic.logo).decode()}"
 
 
+def contact_line(clinic) -> str | None:
+    """The clinic's phone and email today. (Contact details aren't part of the tax record.)"""
+    parts = [p for p in (getattr(clinic, "phone", None), getattr(clinic, "email", None)) if p]
+    return " · ".join(parts) or None
+
+
 # Making a PDF is heavy on processor and memory. One at a time keeps a burst of them from
 # slowing everyone else down; each takes about a tenth of a second.
 one_at_a_time = threading.Semaphore(1)
@@ -71,7 +77,8 @@ def invoice_pdf(db: Session, invoice: Invoice) -> bytes:
         select(InvoiceLine).where(InvoiceLine.invoice_id == invoice.id).order_by(InvoiceLine.id)
     ).all()
     payment = db.get(Payment, invoice.payment_id) if invoice.payment_id else None
-    logo = logo_data_uri(db.get(Clinic, invoice.clinic_id))
+    clinic = db.get(Clinic, invoice.clinic_id)
+    logo, contact = logo_data_uri(clinic), contact_line(clinic)
     db.commit()  # give the database connection back before the slow part
     return render(
         {
@@ -82,6 +89,7 @@ def invoice_pdf(db: Session, invoice: Invoice) -> bytes:
             "number": invoice.invoice_number,
             "issued_at": uae_date(invoice.issued_at),
             "logo": logo,
+            "contact": contact,
             "issued": invoice,
             "payment_method": METHODS.get(payment.method) if payment else None,
             "original": None,
@@ -125,7 +133,8 @@ def credit_note_pdf(db: Session, note: CreditNote) -> bytes:
                 "total": aed(note.total_standard + note.vat_amount),
             }
         )
-    logo = logo_data_uri(db.get(Clinic, note.clinic_id))
+    clinic = db.get(Clinic, note.clinic_id)
+    logo, contact = logo_data_uri(clinic), contact_line(clinic)
     db.commit()  # give the database connection back before the slow part
     return render(
         {
@@ -136,6 +145,7 @@ def credit_note_pdf(db: Session, note: CreditNote) -> bytes:
             "number": note.credit_note_number,
             "issued_at": uae_date(note.issued_at),
             "logo": logo,
+            "contact": contact,
             "issued": note,
             "payment_method": None,
             "original": {"number": invoice.invoice_number, "date": uae_date(invoice.issued_at)},
